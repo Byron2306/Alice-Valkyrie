@@ -1,125 +1,79 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Alice: Valkyrie Star</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <title>Alice • Valkyrie Star — The Shattered Crown</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+      * {
+        box-sizing: border-box;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body {
+        margin: 0;
+        background: #080f23;
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      canvas {
+        width: min(100vw, 177.777dvh);
+        aspect-ratio: 16/9;
+        image-rendering: pixelated;
+        display: block;
+      }
+      nav {
+        display: none;
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      button {
+        pointer-events: auto;
+        position: absolute;
+        width: var(--b);
+        height: var(--b);
+        border: 2px solid #fff9;
+        background: #12163388;
+        color: white;
+        font: bold calc(var(--b) * 0.22) monospace;
+        border-radius: 50%;
+        padding: 0;
+      }
+      button.held {
+        background: #ea923add;
+      }
+      @media (pointer: coarse), (hover: none) {
+        nav.active {
+          display: block;
+          --b: min(15dvh, 12vw);
+          --edge: max(10px, env(safe-area-inset-left));
         }
-        html, body {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background: #000;
-            font-family: Arial, sans-serif;
+      }
+      @media (orientation: portrait) {
+        nav {
+          --b: 14vw;
+          height: calc(50% + 28vw + 32vw);
+          max-height: 100%;
         }
-        #gameCanvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-            touch-action: none;
-        }
-
-        #rotateNotice {
-            position: fixed;
-            inset: 0;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
-            text-align: center;
-            background: radial-gradient(circle at 50% 40%, #1d1d2e, #000);
-            color: #fff;
-            z-index: 30;
-            font-size: clamp(18px, 5vw, 30px);
-            line-height: 1.4;
-        }
-
-        #mobileControls {
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            z-index: 20;
-            display: none;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 20px;
-            padding: 14px;
-            pointer-events: none;
-        }
-
-        #joystickZone {
-            width: min(34vw, 180px);
-            height: min(34vw, 180px);
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            pointer-events: auto;
-            touch-action: none;
-        }
-
-        #actionButtons {
-            display: flex;
-            gap: 10px;
-            pointer-events: auto;
-        }
-
-        .actionBtn {
-            width: min(22vw, 110px);
-            height: min(22vw, 110px);
-            border: 2px solid rgba(255, 255, 255, 0.55);
-            border-radius: 999px;
-            background: rgba(10, 10, 10, 0.45);
-            color: #fff;
-            font-size: clamp(14px, 3.2vw, 20px);
-            font-weight: 700;
-            touch-action: none;
-            user-select: none;
-        }
-
-        .actionBtn:active,
-        .actionBtn.pressed {
-            background: rgba(255, 170, 0, 0.65);
-            border-color: #ffd36a;
-        }
-
-        @media (orientation: landscape) {
-            #mobileControls {
-                display: flex;
-            }
-        }
-
-        @media (orientation: portrait) {
-            #gameCanvas {
-                display: none;
-            }
-
-            #mobileControls {
-                display: none;
-            }
-
-            #rotateNotice {
-                display: flex;
-            }
-        }
+      }
     </style>
-</head>
-<body>
-    <canvas id="gameCanvas"></canvas>
-    <div id="rotateNotice">Rotate your device to landscape to play.</div>
-    <div id="mobileControls" aria-hidden="true">
-        <div id="joystickZone"></div>
-        <div id="actionButtons">
-            <button id="jumpBtn" class="actionBtn" type="button">JUMP</button>
-            <button id="attackBtn" class="actionBtn" type="button">ATTACK</button>
-        </div>
-    </div>
-    <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js"></script>
+  </head>
+  <body>
+    <canvas
+      id="game"
+      width="960"
+      height="540"
+      aria-label="Alice Valkyrie Star. Arrows to move, Space jump, X sword, C star, Z vault, P pause."
+    ></canvas>
+    <nav aria-label="Touch controls"></nav>
     <script src="game.js"></script>
-</body>
+  </body>
 </html>
