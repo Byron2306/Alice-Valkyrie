@@ -1162,6 +1162,7 @@
     Backspace: "refund",
     BracketLeft: "prev",
     BracketRight: "next",
+    KeyG: "east",
     KeyF: "ferry",
     KeyB: "smith",
     KeyI: "pack",
@@ -1262,6 +1263,7 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (emberTap(x, y)) return;
     if (skillTap(x, y)) return;
     if (woodTap(x, y)) return;
     if (state === "book") {
@@ -1353,8 +1355,22 @@
     devices = [],
     errands = [],
     moon = 0;
-  const towns = ["Mossbell Village", "The Hollow Oak", "Moonlit Warrens"];
-  const bosses = ["Briarjaw", "The Withered One", "The Tollkeeper"];
+  const towns = [
+    "Mossbell Village",
+    "The Hollow Oak",
+    "Moonlit Warrens",
+    "Cinderrail Mines",
+    "The Molten Cathedral",
+    "Ironheart Citadel",
+  ];
+  const bosses = [
+    "Briarjaw",
+    "The Withered One",
+    "The Tollkeeper",
+    "Coalbeard",
+    "Vesta the Cinder Saint",
+    "The Hour Warden",
+  ];
   const locals = ["Runa the miller", "Elder Alder", "Siv of the moon"];
   const missions = [
     "Turn the three sluices with ↑. Their wheels drive the ferry.",
@@ -1403,6 +1419,7 @@
     "+1 heart",
   ];
   let heroData = {
+    ember: { story: false, ore: [0, 0, 0], edges: [], mail: [], done: 0 },
     skills: [],
     stash: [],
     weapon: 0,
@@ -1428,6 +1445,1058 @@
   const D = heroData,
     wear = (i) => D.wear === i,
     needed = () => 35 + D.level * 15;
+  // The Emberlands use their own travel and crafting progress. R7B item IDs stay stable.
+  let eastChat = false,
+    emberMap,
+    emberItems,
+    emberAtlas,
+    emberScenery,
+    east = 0,
+    flightX = 0,
+    recipe = 0,
+    task = null,
+    furnace = null,
+    ride = null,
+    pits = [],
+    veins = [],
+    rollers = [];
+  const E = D.ember;
+  const eastPorts = [
+    [101, 147],
+    [243, 106],
+    [393, 151],
+  ];
+  const metal = ["Blood iron", "Rime crystal", "Brass cog"];
+  const designs = [
+    ["Caldera", "Third hit erupts in a fiery wave.", [5, 1, 1]],
+    ["Glacier Pike", "Freezes foes and launches ice shards.", [2, 5, 1]],
+    ["Hourfall", "Piercing bolts slow enemies and refund spirit.", [2, 2, 5]],
+  ];
+  const instructions = [
+    "Ride three carts. Jump red, duck yellow. Hold against travel to brake.",
+    "Route water through three shrines. Match the lit channels to cool the pools.",
+    "Align three gear trains. Each dial moves its neighbour. Watch the floor saws.",
+  ];
+  const prologues = [
+    "A soul for every wagon of ore. That’s the price they wrote into the ledger. Send the three freight cars back empty.",
+    "Those furnaces run on names. The first one I heard was my own. Alice, put the fires out before they finish reading.",
+    "The Warden keeps winding the same hour. Break his gear locks and the prisoners can finally reach the river.",
+  ];
+  const taunts = [
+    "You’ve cost me three loads, Valkyrie. I’ll take the balance in feathers! Vault his rush and strike his back.",
+    "Every flame is a memory. Which one would you let die? Move between her volleys and fire upwards.",
+    "My clock has no hands. It has fists. Jump his shockwaves and keep clear when the hammer drops.",
+  ];
+  const ends = [
+    "Something was scratching inside the last ore car. Pip found a list of names under the floorboards. They’re shipping them to the Cathedral.",
+    "The last fire went out. For a moment, the entire mountain breathed. Then every clock in Ironheart began to strike thirteen.",
+    "The river’s moving again. A brass diving bell just surfaced with a message etched into the glass. “Don’t follow the lights.” Naturally, Alice has already packed.",
+  ];
+  function emberIcon(i, x, y, w) {
+    const a = emberItems.width / 3,
+      b = emberItems.height / 3;
+    g.drawImage(
+      emberItems,
+      (i % 3) * a,
+      Math.floor(i / 3) * b,
+      a,
+      b,
+      x,
+      y,
+      w,
+      w,
+    );
+  }
+  function eastMap() {
+    if (state === "map") backStage = stage;
+    silence();
+    region = -1;
+    stage = backStage;
+    chamber = ride = task = furnace = null;
+    state = "east";
+    toastEnd = 0;
+    if (!E.story)
+      conversation(
+        3,
+        "Brokk • The black ledger",
+        "A mail skiff landed with no pilot. Just a page from Pip’s ledger, folded round a lump of iron. The iron was singing. I’ve never hated a tune so much.",
+        () => {
+          E.story = true;
+          saveRPG();
+          state = "east";
+        },
+        "Dock at Cinderrail",
+      );
+  }
+  function chooseEast(i) {
+    east = clamp(i, 0, 2);
+    toastEnd = 0;
+    playNote(460, 0.08);
+  }
+  function visitEast() {
+    if (east > E.done) return flash("Restore " + towns[east + 2] + " first");
+    conversation(
+      east === 1 ? 9 : 3,
+      towns[3 + east],
+      prologues[east],
+      () => level(3, 3 + east),
+      "Descend",
+    );
+  }
+  function clearEast() {
+    const i = region - 3,
+      first = i === E.done;
+    if (first) {
+      E.done++;
+      E.ore[i] += 3;
+      E.ore[(i + 1) % 3]++;
+      E.ore[(i + 2) % 3]++;
+      earn(110, 60);
+    }
+    playExitSFX();
+    conversation(
+      i === 2 ? 9 : 3,
+      first ? "Blueprint • " + designs[i][0] : towns[region],
+      ends[i],
+      () => {
+        eastMap();
+        if (first) flash("+110 XP • 60 coins • 5 materials • B to forge");
+      },
+      "Return to port",
+    );
+  }
+  function drawEast() {
+    g.drawImage(emberMap, 0, 0, W, H);
+    for (let i = 0; i < 65; i++) {
+      let z = clock * (14 + (i % 11));
+      rect(
+        (77 * i + Math.sin(z / 25 + i) * 7 + 480) % 480,
+        224 - ((i * 31 + z) % 224),
+        i % 3 ? 1 : 2,
+        2,
+        i % 2 ? gold : "#ff6225",
+      );
+    }
+    eastPorts.forEach(([x, y], i) => {
+      panel(x - 46, y - 43, 92, 17);
+      text(
+        ["CINDERRAIL", "CATHEDRAL", "IRONHEART"][i],
+        x,
+        y - 31,
+        10,
+        i === east ? gold : white,
+      );
+      gem(x, y - 12, 7, i < E.done ? cyan : i === E.done ? gold : "#775764");
+    });
+    let k = Math.min(1, Math.floor(flightX)),
+      t = flightX - k,
+      [x, y] = eastPorts[k],
+      [u, v] = eastPorts[k + 1];
+    sprite(
+      village,
+      1,
+      x + (u - x) * t,
+      y + (v - y) * t + 32 + Math.sin(clock * 3) * 3,
+      46,
+      flightX > east ? -1 : 1,
+    );
+    ["G • WHISPERWOOD", "I • ALICE", "B • FORGE"].forEach((s, i) => {
+      panel(6 + i * 158, 5, 151, 21);
+      text(s, 81 + i * 158, 19, 10, i === 2 ? gold : white);
+    });
+    panel(6, 201, 468, 64);
+    emberIcon(east + 6, 11, 206, 54);
+    text(towns[east + 3], 73, 218, 13, gold, "left", "Georgia");
+    text(
+      east < E.done ? "RESTORED" : east > E.done ? "LOCKED" : "OPEN",
+      460,
+      218,
+      10,
+      cyan,
+      "right",
+    );
+    printLines(clock < toastEnd ? toast : instructions[east], 73, 232, 384, 9);
+    text(
+      "◀ ▶ Travel     ENTER / TAP • Explore     B • Forge",
+      265,
+      258,
+      9,
+      cyan,
+    );
+  }
+  function forgeOpen() {
+    state = "forge";
+    recipe = 0;
+    furnace = null;
+    toastEnd = 0;
+  }
+  function price(i) {
+    if (i < 3) return designs[i][2];
+    if (i === 3) return [3, 2, 1];
+    if (i === 4) return [2, 1, 2];
+    return [0, 0, 0];
+  }
+  const craftName = (i) =>
+    i < 3
+      ? designs[i][0]
+      : ["Temper weapon", "Reinforce armour", "Buy material"][i - 3];
+  let supply = 0;
+  function forgeStart() {
+    if (recipe === 5) {
+      if (D.coin < 12) return flash("Need 12 coins");
+      D.coin -= 12;
+      E.ore[supply]++;
+      saveRPG();
+      playCollectSFX();
+      return flash("+1 " + metal[supply]);
+    }
+    if (recipe < 3 && recipe >= E.done)
+      return flash("Clear " + towns[3 + recipe] + " for the plan");
+    if (recipe < 3 && owned(recipe + 22)) return flash("Weapon already forged");
+    if (recipe === 3 && E.edges.includes(D.weapon))
+      return flash("Already tempered");
+    if (recipe === 4 && E.mail.includes(D.armour))
+      return flash("Already reinforced");
+    if (price(recipe).some((v, i) => v > E.ore[i]))
+      return flash("Mine deposits with X or buy materials below");
+    furnace = { phase: 0, hammer: 0 };
+    toastEnd = 0;
+  }
+  const heat = () => 0.5 - 0.5 * Math.cos(furnace.phase);
+  const sweet = () => [0.38, 0.72, 0.49][furnace.hammer];
+  function hammer() {
+    if (abs(heat() - sweet()) > 0.135) {
+      sweep(270, 70, 0.2, 0.28);
+      flash("Outside the gold • try again");
+      return;
+    }
+    toastEnd = 0;
+    sample("hit", 1.4);
+    playNote(420 + 120 * furnace.hammer, 0.15);
+    if (++furnace.hammer < 3) {
+      furnace.phase = 0;
+      return;
+    }
+    price(recipe).forEach((v, i) => (E.ore[i] -= v));
+    if (recipe < 3) {
+      D.stash.push(22 + recipe);
+      D.weapon = 22 + recipe;
+      focusGear = D.weapon;
+    } else if (recipe === 3) E.edges.push(D.weapon);
+    else E.mail.push(D.armour);
+    furnace = null;
+    saveRPG();
+    playExitSFX();
+    flash(
+      recipe < 3 ? "Equipped • " + craftName(recipe) : "Masterwork complete",
+    );
+  }
+  function paintForge() {
+    rect(0, 0, W, H, ink);
+    g.drawImage(
+      emberScenery,
+      0,
+      emberScenery.height / 3,
+      emberScenery.width,
+      emberScenery.height / 3,
+      0,
+      0,
+      W,
+      H,
+    );
+    rect(0, 0, W, H, "#100c22bc");
+    panel(6, 6, 468, 35);
+    text("BROKK’S FORGE", 83, 28, 13, gold, "center", "Georgia");
+    E.ore.forEach((v, i) => {
+      emberIcon(3 + i, 161 + 70 * i, 10, 25);
+      text(v, 204 + 70 * i, 27, 11);
+    });
+    text(D.coin + " g", 430, 27, 11, gold);
+    if (furnace) {
+      panel(36, 55, 408, 171);
+      sprite(emberAtlas, 14, 240, 143, 68);
+      text(
+        ["HEAT", "STRIKE", "QUENCH"][furnace.hammer] +
+          " • " +
+          craftName(recipe),
+        240,
+        78,
+        12,
+        gold,
+      );
+      rect(67, 151, 346, 17, ink);
+      rect(70, 154, 340, 11, "#983727");
+      rect(70 + 340 * (sweet() - 0.135), 154, 340 * 0.27, 11, gold);
+      rect(68 + heat() * 340, 148, 4, 23, white);
+      text(
+        clock < toastEnd ? toast : "ENTER / TAP when the marker crosses gold",
+        240,
+        197,
+        11,
+        white,
+      );
+    } else {
+      panel(6, 46, 199, 173);
+      panel(210, 46, 264, 173);
+      for (let j = 0; j < 6; j++) {
+        let y = 51 + 27 * j;
+        if (j === recipe) rect(11, y, 189, 25, "#71402f");
+        if (j < 3) emberIcon(j, 13, y, 25);
+        else if (j < 5) gearIcon(j === 3 ? D.weapon : D.armour, 13, y, 25);
+        else emberIcon(supply + 3, 13, y, 25);
+        text(craftName(j), 43, y + 17, 10, j === recipe ? gold : white, "left");
+        if (j < 3 && owned(22 + j)) text("✓", 188, y + 17, 11, cyan);
+      }
+      if (recipe < 3) emberIcon(recipe, 222, 54, 63);
+      else if (recipe === 5) emberIcon(supply + 3, 222, 54, 63);
+      else gearIcon(recipe === 3 ? D.weapon : D.armour, 222, 54, 63);
+      text(
+        recipe === 5
+          ? metal[supply]
+          : recipe < 3
+            ? craftName(recipe)
+            : goods[recipe === 3 ? D.weapon : D.armour][0],
+        293,
+        79,
+        12,
+        gold,
+        "left",
+      );
+      text(
+        recipe === 5
+          ? "◀ 12 coins ▶"
+          : recipe < 3 && recipe >= E.done
+            ? "Plan locked"
+            : "BLACKSMITHING",
+        293,
+        99,
+        10,
+        cyan,
+        "left",
+      );
+      printLines(
+        recipe < 3
+          ? recipe >= E.done
+            ? "Plan from " + towns[recipe + 3]
+            : designs[recipe][1]
+          : [
+              "+1 attack damage on this weapon.",
+              "+1 maximum heart in this armour.",
+              "Left / right selects a material. Enter buys one.",
+            ][recipe - 3],
+        225,
+        136,
+        233,
+        10,
+      );
+      if (recipe !== 5)
+        price(recipe).forEach((v, i) => {
+          emberIcon(i + 3, 222 + i * 81, 169, 31);
+          text(
+            v + " / " + E.ore[i],
+            255 + i * 81,
+            190,
+            9,
+            v > E.ore[i] ? "#ff9982" : cyan,
+            "left",
+          );
+        });
+      else text("◀    " + metal[supply] + "    ▶", 340, 193, 12, gold);
+      text(
+        clock < toastEnd ? toast : "↑ ↓ Select   •   ENTER / tap twice to work",
+        240,
+        235,
+        10,
+        white,
+      );
+    }
+    text(
+      "ESC / TAP HERE • " + (furnace ? "Cancel without cost" : "Back to map"),
+      240,
+      256,
+      10,
+      cyan,
+    );
+  }
+  function emberKeys(ok, h, v, dt) {
+    if (state === "east") {
+      flightX += clamp(east - flightX, -dt * 2, dt * 2);
+      if (hit("pause") || hit("east")) continent();
+      else if (hit("smith")) forgeOpen();
+      else if (h || v) chooseEast(east + (h || v));
+      else if (ok) visitEast();
+      return true;
+    }
+    if (state === "forge") {
+      if (hit("pause") || hit("smith")) {
+        if (furnace) furnace = null;
+        else state = "east";
+      } else if (furnace) {
+        furnace.phase += dt * 2.7;
+        if (ok) hammer();
+      } else if (v) {
+        recipe = (recipe + v + 6) % 6;
+        toastEnd = 0;
+      } else if (h && recipe === 5) supply = (supply + h + 3) % 3;
+      else if (ok) forgeStart();
+      return true;
+    }
+    if (state === "mechanism") {
+      if (hit("pause")) state = "play";
+      else if (h) task.slot = (task.slot + 3 + h) % 3;
+      else if (ok || v) turnDial(task.slot);
+      return true;
+    }
+    if (hit("east") && ["map", "continent"].includes(state)) {
+      eastMap();
+      return true;
+    }
+    return false;
+  }
+  function emberTap(x, y) {
+    if (state === "east") {
+      if (y < 32) {
+        if (x < 160) continent();
+        else if (x < 320) sheet();
+        else forgeOpen();
+      } else if (y >= 201) visitEast();
+      else {
+        let i = x < 168 ? 0 : x < 316 ? 1 : 2;
+        if (i === east) visitEast();
+        else chooseEast(i);
+      }
+      return true;
+    }
+    if (state === "forge") {
+      if (y > 242) {
+        if (furnace) furnace = null;
+        else state = "east";
+      } else if (furnace) hammer();
+      else if (x < 209 && y >= 50 && y < 213) {
+        let i = clamp(Math.floor((y - 51) / 27), 0, 5);
+        if (i === recipe) forgeStart();
+        else {
+          recipe = i;
+          toastEnd = 0;
+        }
+      } else if (recipe === 5 && y > 166)
+        supply = (supply + (x < 340 ? 2 : 1)) % 3;
+      else if (y > 45) forgeStart();
+      return true;
+    }
+    if (state === "mechanism") {
+      if (y > 228) state = "play";
+      else turnDial(clamp(Math.floor((x - 63) / 118), 0, 2));
+      return true;
+    }
+    if (state === "continent" && x < 140 && y > 28 && y < 53) {
+      eastMap();
+      return true;
+    }
+    if (state === "map" && x < 147 && y > 28 && y < 51) {
+      eastMap();
+      return true;
+    }
+    return false;
+  }
+  function emberButton() {
+    panel(7, 30, 129, 19);
+    text("G • EMBERLANDS", 71, 43, 10, "#ffb571");
+  }
+  function emberStage(n, { slab, shaft, ledge, sign, mob, trail, item, trap }) {
+    const j = n - 3;
+    const floors = [
+        [
+          [8, 52],
+          [4, 30, 48],
+          [10, 54],
+          [5, 26, 46],
+          [9, 52],
+          [17, 37, 55],
+          [6, 31],
+          [],
+        ],
+        [
+          [6, 29, 48],
+          [16, 42],
+          [4, 24, 46],
+          [12, 39],
+          [7, 31, 49],
+          [18, 44],
+          [6, 24, 41],
+          [13, 34],
+          [],
+        ],
+        [
+          [12, 37],
+          [5, 22, 43],
+          [16, 35],
+          [7, 29, 42],
+          [14, 36],
+          [4, 22, 40],
+          [12, 32],
+          [7, 26, 43],
+          [17, 38],
+          [],
+        ],
+      ][j],
+      width = [60, 54, 48][j],
+      y = (r) => 9 + 8 * r,
+      end = floors.length - 1,
+      up = j === 1;
+    worldW = width * T;
+    worldH = (y(end) + 3) * T;
+    required = 3;
+    found = 0;
+    doors = [];
+    beacons = [];
+    caches = [];
+    pits = [];
+    rollers = [];
+    veins = [];
+    ride = task = null;
+    spawn = point(3, y(up ? end : 0));
+    gate = point(width - 3, y(up ? 0 : end));
+    let at = ([x, r]) => point(x, y(r));
+    const nodes = [
+      [
+        [6, 0],
+        [50, 2],
+        [7, 4],
+      ],
+      [
+        [9, 7],
+        [43, 4],
+        [11, 1],
+      ],
+      [
+        [41, 1],
+        [6, 5],
+        [37, 8],
+      ],
+    ][j];
+    devices = nodes.map((a, i) => ({
+      ...at(a),
+      index: i,
+      on: false,
+      dir: j === 0 && i === 1 ? -1 : 1,
+    }));
+    const blocks = [
+      [
+        [14, 1],
+        [37, 1],
+        [10, 3],
+        [32, 3],
+        [21, 5],
+        [44, 5],
+        [14, 6],
+        [41, 6],
+        [26, 7],
+      ],
+      [
+        [18, 8],
+        [37, 8],
+        [27, 7],
+        [32, 6],
+        [10, 5],
+        [36, 5],
+        [20, 4],
+        [29, 3],
+        [34, 2],
+        [29, 1],
+        [17, 0],
+      ],
+      [
+        [19, 0],
+        [8, 1],
+        [29, 1],
+        [24, 2],
+        [14, 3],
+        [33, 3],
+        [24, 4],
+        [12, 5],
+        [30, 5],
+        [18, 6],
+        [19, 7],
+        [30, 8],
+        [22, 9],
+      ],
+    ][j];
+    for (let [r, holes] of floors.entries()) {
+      let start = 0,
+        h = y(r);
+      for (let x of holes) {
+        slab(start, h, x - 1 - start);
+        shaft(x, h, h + 8);
+        start = x + 1;
+      }
+      slab(start, h, width - start, r === end ? 3 : 1);
+      const rail = j === 0 && r <= 4 && r % 2 === 0;
+      if (!rail) {
+        for (let x = 6 + (r % 3) * 2; x < width - 3; x += 10) {
+          if (
+            [
+              ...holes,
+              ...(floors[r - 1] || []),
+              ...nodes.filter((a) => a[1] === r).map((a) => a[0]),
+            ].some((a) => abs(a - x) < 4)
+          )
+            continue;
+          ledge(x - 2, h - 4, 4, r % 3 === 1 ? 1 : 0, r % 3 === 0 ? 1 : 0);
+          trail(x - 1, h - 4, 3);
+        }
+        for (let x = 10 + (r % 2) * 4; x < width - 3; x += 13) {
+          if (
+            (h === gate.y / T && x > width - 16) ||
+            blocks.some(([a, b]) => b === r && abs(a - x) < 4) ||
+            nodes.some(([a, b]) => b === r && abs(a - x) < 4)
+          )
+            continue;
+          mob(
+            [
+              [0, 2, 6],
+              [5, 1, 2],
+              [2, 4, 7],
+            ][j][(x + r) % 3],
+            x,
+            h,
+            x - 3,
+            x + 3,
+          );
+        }
+      }
+      let vx = r % 2 ? width - 2 : 2;
+      if (r > 0 && r < end) veins.push({ ...point(vx, h), kind: (r + j) % 3 });
+      if (r % 2 === 0 && r !== end) item(width - 4, h, "heart");
+    }
+    for (let [x, r] of blocks) {
+      slab(x, y(r) - 2, 2, 2);
+      trail(x, y(r) - 2, 2);
+    }
+    for (let [x, r] of [
+      [
+        [22, 1],
+        [41, 3],
+        [26, 5],
+        [20, 6],
+      ],
+      [
+        [25, 8],
+        [29, 5],
+        [17, 3],
+        [21, 2],
+      ],
+      [
+        [25, 0],
+        [33, 4],
+        [23, 6],
+        [14, 7],
+      ],
+    ][j])
+      trap(x, y(r), 1);
+    if (j === 1)
+      pits = [
+        [15, 7],
+        [33, 4],
+        [18, 1],
+      ].map(([x, r], i) => ({ ...point(x, y(r)), index: i }));
+    if (j === 2)
+      rollers = [
+        [26, 1],
+        [19, 3],
+        [26, 5],
+        [9, 6],
+        [22, 8],
+      ].map(at);
+    for (let [x, r] of [
+      [
+        [55, 1],
+        [3, 5],
+      ],
+      [
+        [51, 5],
+        [3, 2],
+      ],
+      [
+        [2, 4],
+        [45, 7],
+      ],
+    ][j]) {
+      if (!D.chests.includes(n + "-" + x)) item(x, y(r), "secret");
+    }
+    beacons = [
+      [
+        [45, 1],
+        [20, 3],
+        [42, 5],
+        [34, 7],
+      ],
+      [
+        [32, 7],
+        [13, 5],
+        [26, 3],
+        [26, 0],
+      ],
+      [
+        [33, 2],
+        [18, 4],
+        [36, 6],
+        [27, 9],
+      ],
+    ][j].map(at);
+    doors = [
+      [
+        [4, 0],
+        [39, 5],
+      ],
+      [
+        [7, 8],
+        [42, 3],
+      ],
+      [
+        [6, 0],
+        [24, 7],
+      ],
+    ][j].map(at);
+    doors[0].seen = true;
+    sign(
+      3,
+      y(up ? end : 0),
+      [
+        "↑ Board the cart • jump red • duck yellow",
+        "↑ Climb to coolant shrines • Tab for map",
+        "Wind three locks • jump the saws",
+      ][j],
+    );
+    mob([0, 5, 3][j], width - 6, gate.y / T, width - 13, width - 2);
+    guardian = foes.pop();
+    const hp = [16, 20, 25][j];
+    Object.assign(guardian, {
+      boss: true,
+      active: false,
+      hp,
+      max: hp,
+      h: 48,
+      w: 52,
+    });
+    spawnPlayer();
+  }
+  function eastObjective(a) {
+    if (a.on) return tell("Station restored");
+    if (region === 3) {
+      const lengths = [41, 38, 42],
+        cuts = [
+          [8, 20, 33],
+          [7, 16, 26, 34],
+          [7, 14, 22, 30, 38],
+        ][a.index];
+      ride = {
+        a,
+        distance: 0,
+        lift: 0,
+        vy: 0,
+        duck: false,
+        length: lengths[a.index] * T,
+        obstacles: cuts.map((v, i) => ({
+          at: v * T,
+          low: (i + a.index) % 2 === 0,
+        })),
+      };
+      Object.assign(p, {
+        x: a.x,
+        y: a.y - 12,
+        u: 0,
+        v: 0,
+        d: a.dir,
+        rope: null,
+        ground: null,
+        dive: false,
+        cut: 0,
+      });
+      battle.dash = 0;
+      notice = 0;
+      shots = [];
+      playCheckpointSFX();
+    } else {
+      task = {
+        a,
+        slot: 0,
+        turns: [0, 0, 0],
+        target: (region === 4
+          ? [
+              [1, 1, 0],
+              [1, 2, 1],
+              [2, 0, 1],
+            ]
+          : [
+              [1, 2, 1],
+              [2, 1, 3],
+              [1, 3, 2],
+            ])[a.index],
+      };
+      state = "mechanism";
+      silence();
+    }
+  }
+  function restoreStation(a) {
+    a.on = true;
+    p.runes++;
+    state = "play";
+    earn(15, 6);
+    playCheckpointSFX();
+    burst(p.x, p.y - 22, gold, 20);
+    tell(
+      p.runes === 3
+        ? "All three restored • follow the gold"
+        : ["Wagon delivered", "Lava cooled", "Drive engaged"][region - 3] +
+            " • " +
+            p.runes +
+            "/3",
+    );
+  }
+  function railTick(dt) {
+    const r = ride,
+      a = r.a;
+    if (hit("pause")) {
+      state = "pause";
+      return;
+    }
+    if ((hit("jump") || hit("vault") || hit("up")) && !r.lift) r.vy = 315;
+    r.lift = Math.max(0, r.lift + r.vy * dt);
+    r.vy -= 1120 * dt;
+    r.duck = held("down") && !r.lift;
+    const speed =
+      (held("left") && a.dir > 0) || (held("right") && a.dir < 0)
+        ? 116
+        : 202 + a.index * 17;
+    r.distance += dt * speed;
+    p.x = a.x + r.distance * a.dir;
+    p.y = a.y - 12 - r.lift;
+    p.d = a.dir;
+    pip.x = p.x - a.dir * 34;
+    pip.y = p.y - 48;
+    cam.x = clamp(p.x - 240 + a.dir * 104, 0, worldW - W);
+    cam.y = clamp(a.y - 178, 0, worldH - H);
+    if (
+      Math.floor(r.distance / 50) !== Math.floor((r.distance - speed * dt) / 50)
+    )
+      sweep(125, 47, 0.066, 0.16);
+    for (let o of r.obstacles)
+      if (!o.done && r.distance >= o.at) {
+        if (o.low ? r.lift < 19 : !r.duck) {
+          ride = null;
+          Object.assign(p, { x: a.x, y: a.y, inv: 1 });
+          cam.x = clamp(p.x - 240, 0, worldW - W);
+          playHurtSFX();
+          tell(
+            o.low
+              ? "Jump red barriers • ↑ retry"
+              : "Hold ↓ for yellow beams • ↑ retry",
+          );
+          return;
+        }
+        o.done = true;
+        playNote(540, 0.08);
+      }
+    if (r.distance >= r.length) {
+      ride = null;
+      p.y = a.y;
+      p.inv = 1;
+      restoreStation(a);
+    }
+  }
+  function turnDial(i) {
+    const t = task;
+    t.slot = i;
+    const mod = region === 4 ? 3 : 4;
+    t.turns[i] = (t.turns[i] + 1) % mod;
+    if (region === 4 && i < 2) t.turns[i + 1] = (t.turns[i + 1] + 1) % 3;
+    if (region === 5 && i > 0) t.turns[i - 1] = (t.turns[i - 1] + 3) % 4;
+    playNote(280 + 120 * i, 0.1);
+    if (t.turns.every((a, j) => a === t.target[j])) {
+      restoreStation(t.a);
+      task = null;
+      p.inv = 1;
+    }
+  }
+  function paintDials() {
+    scene();
+    rect(0, 0, W, H, "#100923b9");
+    panel(19, 17, 442, 238);
+    const lava = region === 4;
+    text(lava ? "THE COOLANT MANIFOLD" : "THE ESCAPEMENT", 240, 42, 15, gold);
+    text(
+      lava
+        ? "Raise a valve and its right neighbour. After 2 comes 0."
+        : "Turn a cog forward. Its left neighbour turns backwards.",
+      240,
+      63,
+      10,
+    );
+    text(
+      lava
+        ? "Work from left to right."
+        : "Work from right to left. After 3 comes 0.",
+      240,
+      78,
+      10,
+      cyan,
+    );
+    for (let i = 0; i < 3; i++) {
+      let x = 122 + i * 118,
+        n = task.turns[i],
+        col = n === task.target[i] ? cyan : gold;
+      if (i === task.slot) panel(x - 49, 87, 98, 113);
+      text("GOAL " + task.target[i], x, 104, 10, col);
+      if (lava) {
+        rect(x - 12, 113, 24, 58, ink);
+        rect(x - 10, 114, 20, 55, "#794031");
+        rect(x - 10, 169 - 18 * n, 20, 18 * n, cyan);
+        for (let k = 0; k < 3; k++) rect(x + 10, 167 - 18 * k, 7, 2, white);
+      } else {
+        g.save();
+        g.translate(x, 140);
+        g.rotate((n * Math.PI) / 2);
+        sprite(emberAtlas, 15, 0, 29, 58);
+        gem(0, -20, 5, col);
+        g.restore();
+      }
+      text("◆  " + n + "  ◆", x, 190, 12, col);
+    }
+    text("◀ ▶ Select     ENTER / TAP • Turn", 240, 220, 10, cyan);
+    text("ESC / TAP HERE TO LEAVE", 240, 243, 9);
+  }
+  function eastTick() {
+    for (let a of veins)
+      if (!a.mined && abs(p.x - a.x) < 44 && abs(p.y - a.y) < 30 && p.cut > 0) {
+        a.mined = true;
+        E.ore[a.kind] += 2;
+        saveRPG();
+        tell("+2 " + metal[a.kind]);
+        burst(a.x, a.y - 10, gold);
+        sample("hit", 0.67);
+      }
+    for (let pit of pits)
+      if (
+        !devices[pit.index].on &&
+        p.x > pit.x &&
+        p.x < pit.x + 4 * T &&
+        abs(p.y - pit.y) < lavaHeight(pit)
+      )
+        hurt();
+    for (let a of rollers)
+      if (abs(p.x - sawX(a)) < 20 && abs(p.y - a.y) < 27) hurt();
+    if (state !== "play") return;
+    if (
+      !guardian.active &&
+      p.runes === 3 &&
+      p.ground &&
+      abs(p.y - gate.y) < 25 &&
+      abs(p.x - gate.x) < 248
+    ) {
+      guardian.active = true;
+      foes.push(guardian);
+      shots = [];
+      conversation(
+        10 + region - 3,
+        bosses[region],
+        taunts[region - 3],
+        () => {
+          state = "play";
+          p.inv = 1;
+        },
+        "Fight",
+      );
+    }
+  }
+  const lavaHeight = (a) => 16 + 12 * (1 + Math.sin(time * 2 + a.index)),
+    sawX = (a) => a.x + Math.sin(time * 2.5 + a.x) * 48;
+  function eastProps() {
+    if (region === 3)
+      for (let a of devices) {
+        let r = ride?.a === a ? ride : null,
+          len = [41, 38, 42][a.index] * T,
+          dir = a.dir;
+        let left = Math.min(a.x, a.x + dir * len);
+        if (a.y < cam.y - 20 || a.y > cam.y + H + 100) continue;
+        rect(left, a.y - 6, len, 5, "#171529");
+        rect(left, a.y - 6, len, 2, "#caa38b");
+        for (let x = left; x < left + len; x += 18)
+          rect(x, a.y - 7, 5, 7, "#604342");
+        if (r)
+          for (let o of r.obstacles) {
+            let x = a.x + dir * o.at,
+              y = a.y - (o.low ? 23 : 74);
+            rect(x - 10, y, 20, o.low ? 23 : 44, o.low ? "#f23129" : "#ffd742");
+            for (let j = 0; j < (o.low ? 3 : 5); j++)
+              rect(x - 10, y + j * 9, 20, 4, ink);
+            text(o.low ? "JUMP" : "DUCK", x, y - 7, 10, white);
+          }
+        sprite(
+          emberAtlas,
+          12,
+          r ? p.x : a.x + (a.on ? dir * len : 0),
+          a.y - (r ? r.lift : 0),
+          43,
+          dir,
+        );
+      }
+    for (let a of pits) {
+      const cold = devices[a.index].on,
+        h = cold ? 5 : lavaHeight(a);
+      rect(a.x, a.y - h, 96, h + 4, cold ? "#247997" : "#cb3216");
+      for (let i = 0; i < 96; i += 4)
+        rect(
+          a.x + i,
+          a.y - h + (cold ? 0 : Math.sin(clock * 7 + i) * 3),
+          4,
+          5,
+          cold ? cyan : gold,
+        );
+    }
+    for (let a of rollers) {
+      wire(a.x - 48, a.y - 12, a.x + 48, a.y - 12, ink, 5);
+      g.save();
+      g.translate(sawX(a), a.y - 14);
+      g.rotate(clock * 6);
+      sprite(emberAtlas, 15, 0, 18, 36);
+      g.restore();
+    }
+    for (let a of veins)
+      if (
+        !a.mined &&
+        abs(a.x - cam.x - 240) < 270 &&
+        abs(a.y - cam.y - 135) < 170
+      ) {
+        emberIcon(a.kind + 3, a.x - 15, a.y - 30, 30);
+        gem(a.x, a.y - 38 + Math.sin(clock * 4) * 3, 4, white);
+      }
+    for (let a of devices) {
+      if (region !== 3)
+        sprite(emberAtlas, region === 4 ? 13 : 15, a.x, a.y, 52);
+      gem(a.x, a.y - 62, 7, a.on ? cyan : gold);
+      text(a.on ? "DONE" : deviceName(a.index), a.x, a.y - 75, 10, white);
+    }
+  }
+  function eastChart(scale) {
+    g.save();
+    g.translate(38, 24);
+    for (let a of devices)
+      gem(a.x * scale, a.y * scale - 4, 5, a.on ? cyan : gold);
+    for (let a of veins)
+      if (!a.mined) gem(a.x * scale, a.y * scale - 4, 3, "#ff80af");
+    g.restore();
+    text(bosses[region], 256, 50, 14, gold, "left");
+    printLines(instructions[region - 3], 256, 72, 202, 10);
+    text("◆ Stations " + p.runes + "/3", 256, 134, 10, gold, "left");
+    text("◆ Ore • strike with X", 256, 152, 10, "#ff80af", "left");
+    E.ore.forEach((v, i) => {
+      emberIcon(i + 3, 254 + i * 65, 166, 28);
+      text(v, 296 + i * 65, 184, 10);
+    });
+    text("TAB / TAP TO RETURN", 240, 253, 10, cyan);
+  }
+
   // Skill points are derived from level, including levels earned before R7B.
   let icons,
     armourFaces,
@@ -1531,10 +2600,15 @@
       "All four letters",
     ],
   ];
-  const goods = [...arsenal, ...kit],
+  const goods = [
+      ...arsenal,
+      ...kit,
+      ...designs.map(([name, body]) => [name, body, "Brokk’s forge"]),
+    ],
     shopList = [18, 19, 20, 1, 2, 3, 9, 10, 11];
   const legends = [4, 5, 6, 7, 12, 13, 14];
   function owned(i) {
+    if (i >= 22) return D.stash.includes(i);
     if (i >= 15) return D.bag.includes(i - 15);
     if (legends.includes(i))
       return {
@@ -1549,10 +2623,15 @@
     return i === 0 || i === 8 || D.stash.includes(i);
   }
   const equipped = (i) =>
-    i < 8 ? D.weapon === i : i < 15 ? D.armour === i : wear(i - 15);
-  const slot = (i) => (i < 8 ? "Weapon" : i < 15 ? "Armour" : "Accessory");
-  const weaponType = () => [0, 1, 2, 3, 0, 1, 2, 3][D.weapon];
-  const lifeBonus = () => ({ 9: 2, 12: 3, 13: 2 })[D.armour] || 0;
+    i < 8 || i >= 22 ? D.weapon === i : i < 15 ? D.armour === i : wear(i - 15);
+  const slot = (i) =>
+    i < 8 || i >= 22 ? "Weapon" : i < 15 ? "Armour" : "Accessory";
+  const weaponType = () =>
+    D.weapon >= 22
+      ? [0, 1, 3][D.weapon - 22]
+      : [0, 1, 2, 3, 0, 1, 2, 3][D.weapon];
+  const lifeBonus = () =>
+    Number(E.mail.includes(D.armour)) + ({ 9: 2, 12: 3, 13: 2 }[D.armour] || 0);
   const spiritMax = () =>
     100 + 40 * Number(learned(15)) + 30 * Number(D.armour === 14);
   function newBattle() {
@@ -1574,7 +2653,7 @@
   }
   function equipItem(i) {
     if (!owned(i)) return flash("Find this item first");
-    if (i < 8) D.weapon = i;
+    if (i < 8 || i >= 22) D.weapon = i;
     else if (i < 15) D.armour = i;
     else D.wear = equipped(i) ? -1 : i - 15;
     if (screenFrom === "play") {
@@ -1720,38 +2799,42 @@
     text("Backspace • Reset", 108, 251, 10, gold);
     text("K / Esc • Return", 366, 251, 10, cyan);
   }
+  function gearIcon(i, x, y, w) {
+    if (i >= 22) emberIcon(i - 22, x, y, w);
+    else icon(i, x, y, w);
+  }
   function inventory() {
     const i = focusGear,
       entry = goods[i],
-      legend = legends.includes(i);
+      legend = i >= 22 || legends.includes(i);
     outfit(D.armour - 8, 17, 51, 104);
     text("ALICE   Lv " + D.level, 69, 170, 11, gold);
     [D.weapon, D.armour, D.wear < 0 ? -1 : D.wear + 15].forEach((v, j) => {
       rect(17 + j * 36, 179, 32, 32, "#4b4360");
-      if (v >= 0) icon(v, 18 + j * 36, 180, 30);
+      if (v >= 0) gearIcon(v, 18 + j * 36, 180, 30);
     });
-    for (let n = 0; n < 22; n++) {
-      let x = 133 + (n % 6) * 36,
-        y = 50 + Math.floor(n / 6) * 36;
+    for (let n = 0; n < goods.length; n++) {
+      let x = 130 + (n % 7) * 31,
+        y = 50 + Math.floor(n / 7) * 36;
       rect(
         x,
         y,
-        34,
-        34,
+        30,
+        30,
         n === i
           ? white
           : equipped(n)
             ? cyan
-            : legends.includes(n)
+            : n >= 22 || legends.includes(n)
               ? gold
               : "#564365",
       );
-      rect(x + 2, y + 2, 30, 30, ink);
-      icon(n, x + 2, y + 2, 30);
-      if (!owned(n)) rect(x + 2, y + 2, 30, 30, "#0a0d2675");
+      rect(x + 2, y + 2, 26, 26, ink);
+      gearIcon(n, x + 2, y + 2, 26);
+      if (!owned(n)) rect(x + 2, y + 2, 26, 26, "#0a0d2675");
       if (equipped(n)) text("✓", x + 27, y + 30, 11, cyan);
     }
-    icon(i, 366, 49, 72);
+    gearIcon(i, 366, 49, 72);
     text(slot(i).toUpperCase(), 402, 136, 10, cyan);
     text(
       legend ? "LEGENDARY" : owned(i) ? "OWNED" : "LOCKED",
@@ -1767,15 +2850,35 @@
       10,
       gold,
     );
-    text(entry[0], 134, 201, 13, legend ? gold : white, "left");
+    text(
+      entry[0] +
+        (E.mail.includes(i)
+          ? " • Reinforced"
+          : E.edges.includes(i)
+            ? " • Tempered"
+            : ""),
+      134,
+      201,
+      13,
+      legend ? gold : white,
+      "left",
+    );
     const where =
-      i >= 15
-        ? ["Runa", "Elder Alder", "Siv", "Smith", "Smith", "Smith", "Sky pier"][
-            i - 15
-          ]
-        : legend
-          ? entry[2]
-          : "Smith • " + entry[2] + " g";
+      i >= 22
+        ? "Emberlands"
+        : i >= 15
+          ? [
+              "Runa",
+              "Elder Alder",
+              "Siv",
+              "Smith",
+              "Smith",
+              "Smith",
+              "Sky pier",
+            ][i - 15]
+          : legend
+            ? entry[2]
+            : "Smith • " + entry[2] + " g";
     text(
       owned(i) ? entry[1] : "Find at " + where + " • " + entry[1],
       240,
@@ -1794,7 +2897,7 @@
     );
   }
   function gearMove(h, v) {
-    focusGear = (focusGear + h + v * 6 + 22) % 22;
+    focusGear = (focusGear + h + v * 7 + goods.length) % goods.length;
     toastEnd = 0;
   }
   function combatMenus(ok, h, v) {
@@ -1813,7 +2916,7 @@
     }
     if (
       hit("skills") &&
-      ["sheet", "map", "continent", "play"].includes(state)
+      ["sheet", "map", "continent", "play", "east"].includes(state)
     ) {
       skillScreen();
       return true;
@@ -1869,11 +2972,11 @@
       return true;
     }
     if (tab === 1) {
-      const col = Math.floor((x - 133) / 36),
+      const col = Math.floor((x - 130) / 31),
         r = Math.floor((y - 50) / 36),
-        i = r * 6 + col;
+        i = r * 7 + col;
       if (y > 235) state = screenFrom;
-      else if (col >= 0 && col < 6 && r >= 0 && i < 22) {
+      else if (col >= 0 && col < 7 && r >= 0 && i < goods.length) {
         if (focusGear === i) equipItem(i);
         else {
           focusGear = i;
@@ -2028,6 +3131,17 @@
   }
   function onStrike(e) {
     if (D.armour === 12) spirit(4);
+    if (D.weapon === 22 && p.combo === 2 && !battle.flame) {
+      battle.flame = true;
+      pulse(e.x, e.y, 118, 5, "#ff913f");
+    }
+    if (D.weapon === 23) {
+      frost(e);
+      for (let d of [-1, 1]) {
+        fire(e.x + d * 20, e.y - 15, d * 288, 0);
+        Object.assign(shots.at(-1), { power: 2, ice: true });
+      }
+    }
     if (D.weapon === 4) frost(e);
     if (D.weapon === 5) arc(e.x, e.y, e, 2);
     if (D.weapon === 6 && p.combo === 2 && !battle.flame) {
@@ -2107,7 +3221,8 @@
     g.translate(x, y);
     g.scale(dir, 1);
     if (type === 3) {
-      g.strokeStyle = D.weapon === 7 ? "#6cffb0" : gold;
+      g.strokeStyle =
+        D.weapon === 24 ? "#df80ff" : D.weapon === 7 ? "#6cffb0" : gold;
       g.lineWidth = 2;
       g.beginPath();
       g.arc(-2, 0, 16, -1.15, 1.15);
@@ -2136,7 +3251,11 @@
         );
       else
         poly(
-          D.weapon === 4 || D.weapon === 5 ? cyan : white,
+          D.weapon === 22
+            ? "#ff742e"
+            : D.weapon === 23 || D.weapon === 4 || D.weapon === 5
+              ? cyan
+              : white,
           length - 6,
           -4,
           length + 9,
@@ -2199,15 +3318,18 @@
   }
   function conversation(i, title, line, next, action = "Continue") {
     silence();
+    eastChat = state === "east";
     dialog = { i, title, line, next, action };
     state = "chat";
   }
   function paintChat() {
     if (region >= 0) scene();
+    else if (eastChat) drawEast();
     else drawContinent();
     rect(0, 0, W, H, "#080c26ae");
     panel(12, 108, 456, 151);
-    if (dialog.i === 9) actor(4, 22, 122, 114);
+    if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
+    else if (dialog.i === 9) actor(4, 22, 122, 114);
     else portraitW(dialog.i, 22, 122, 114);
     text(dialog.title, 149, 134, 15, gold, "left", "Georgia");
     printLines(dialog.line, 149, 154, 304, 10);
@@ -2311,7 +3433,13 @@
   }
   const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH", "K • PATHS"];
   function rows() {
-    return tab === 0 ? 4 : tab === 1 ? 22 : tab === 3 ? shopList.length : 3;
+    return tab === 0
+      ? 4
+      : tab === 1
+        ? goods.length
+        : tab === 3
+          ? shopList.length
+          : 3;
   }
   function sheetAction() {
     if (tab === 0) {
@@ -2600,7 +3728,7 @@
     toastEnd = 0;
     playNote(660, 0.08);
   }
-  function woodKeys(ok) {
+  function woodKeys(ok, dt) {
     if (state === "chat") {
       if (ok || hit("pause")) dialog.next();
       return true;
@@ -2608,10 +3736,11 @@
     const h = Number(hit("right")) - Number(hit("left")),
       v = Number(hit("down")) - Number(hit("up"));
     if (combatMenus(ok, h, v)) return true;
-    if (["play", "continent", "map"].includes(state) && hit("pack")) {
+    if (["play", "continent", "map", "east"].includes(state) && hit("pack")) {
       sheet();
       return true;
     }
+    if (emberKeys(ok, h, v, dt)) return true;
     if (state === "map" && hit("ferry")) {
       continent();
       return true;
@@ -2922,6 +4051,9 @@
       h: 50,
       w: 50,
     });
+    spawnPlayer();
+  }
+  function spawnPlayer() {
     p = {
       ...spawn,
       h: 32,
@@ -2956,13 +4088,15 @@
   }
   let forest;
   const deviceName = (i) =>
-    region === 0
-      ? "Sluice " + (i + 1)
-      : region === 1
-        ? ["Seed", "Leaf", "Crown"][i]
-        : i >= 3
-          ? "Dial • shift light"
-          : ["Azure star", "Rose star", "Azure star"][i];
+    region >= 3
+      ? ["Cart", "Valve", "Gear"][region - 3] + " " + (i + 1)
+      : region === 0
+        ? "Sluice " + (i + 1)
+        : region === 1
+          ? ["Seed", "Leaf", "Crown"][i]
+          : i >= 3
+            ? "Dial • shift light"
+            : ["Azure star", "Rose star", "Azure star"][i];
   const byDevice = () =>
     devices.findIndex((a) => abs(a.x - p.x) < 29 && abs(a.y - p.y) < 28);
   function woodAction(i) {
@@ -3112,13 +4246,14 @@
     });
   }
   function woodBG() {
-    let h = scapes.height / 3;
+    const backdrop = region >= 3 ? emberScenery : scapes;
+    let h = backdrop.height / 3;
     for (let i = -1; i < 2; i++)
       g.drawImage(
-        scapes,
+        backdrop,
         0,
-        region * h,
-        scapes.width,
+        (region % 3) * h,
+        backdrop.width,
         h,
         Math.round(i * 828 - ((cam.x * 0.19) % 828)),
         -Math.round(cam.y * 0.04),
@@ -3142,6 +4277,7 @@
       );
   }
   function woodChart(scale) {
+    if (region >= 3) return eastChart(scale);
     g.save();
     g.translate(38, 24);
     devices.forEach((a, i) =>
@@ -3251,6 +4387,7 @@
 
   function level(n, woodLevel = -1) {
     region = woodLevel;
+    ride = task = null;
     newBattle();
     chamber = null;
     stage = n;
@@ -3341,7 +4478,7 @@
       ledge(x - 1, y, 2);
     }
     if (region >= 0)
-      return woodStage(region, {
+      return (region >= 3 ? emberStage : woodStage)(region, {
         slab,
         ledge,
         shaft,
@@ -4235,7 +5372,13 @@
           fire(p.x, p.y - 17, p.d * 430, slope);
           Object.assign(shots.at(-1), {
             arrow: true,
-            power: 1 + Number(p.combo === 2) + Number(wear(0)),
+            power:
+              1 +
+              Number(p.combo === 2) +
+              Number(wear(0)) +
+              Number(E.edges.includes(D.weapon)) +
+              Number(D.weapon === 24),
+            pierce: D.weapon === 24 ? new Set() : null,
           });
         }
       }
@@ -4368,6 +5511,10 @@
         dist = abs(dx),
         dir = Math.sign(dx) || 1,
         near = abs(p.y - e.y) < 32;
+      if (e.slow > 0) {
+        e.slow -= dt;
+        if (Math.floor(e.slow / STEP) % 2) continue;
+      }
       e.cd -= dt;
       e.hurt -= dt;
       if (e.k >= 4) {
@@ -4490,6 +5637,8 @@
         damage(
           e,
           Number(wear(0)) +
+            Number(E.edges.includes(D.weapon)) +
+            Number(D.weapon >= 22) +
             Number(weaponType() === 2 || D.weapon === 4) +
             (p.combo === 2
               ? 2 +
@@ -4542,7 +5691,15 @@
             s.y >= e.y - e.h - 3 &&
             s.y < e.y + 3
           ) {
+            if (s.pierce?.has(e)) continue;
             damage(e, s.power || 1 + Number(wear(2)));
+            if (s.ice) frost(e);
+            if (s.pierce) {
+              s.pierce.add(e);
+              e.slow = 1.7;
+              spirit(5);
+              continue;
+            }
             s.life = 0;
             break;
           }
@@ -5073,7 +6230,7 @@
     const prior = state;
     progressVoice(dt);
     if (prior !== state) return;
-    if (woodKeys(ok)) return;
+    if (woodKeys(ok, dt)) return;
     if (state === "letter") {
       if (ok || hit("pause")) {
         const first = chamber.first;
@@ -5160,7 +6317,8 @@
     }
     if (state === "pause") {
       if (hit("restart")) level(stage, region);
-      else if (hit("up")) region >= 0 ? continent() : overworld();
+      else if (hit("up"))
+        region >= 3 ? eastMap() : region >= 0 ? continent() : overworld();
       else if (ok) state = "play";
       return;
     }
@@ -5171,17 +6329,22 @@
     time += dt;
     shake = Math.max(0, shake - dt * 29);
     notice -= dt;
+    if (ride) {
+      railTick(dt);
+      return;
+    }
     if (hit("up")) {
       if (chamber && abs(p.x - spawn.x) < 30 && abs(p.y - spawn.y) < 16) {
         chamber.restore();
         return;
       }
-      if (region >= 0 && atLocal()) {
+      if (region >= 0 && region < 3 && atLocal()) {
         job(region, true);
         return;
       }
       if (region >= 0 && byDevice() >= 0) {
-        woodAction(byDevice());
+        if (region >= 3) eastObjective(devices[byDevice()]);
+        else woodAction(byDevice());
         return;
       }
       if (region < 0 && !chamber && atVault()) {
@@ -5194,7 +6357,8 @@
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    if (region >= 0) woodTick();
+    if (region >= 3) eastTick();
+    else if (region >= 0) woodTick();
     else if (chamber) vaultTick(dt);
     else meet();
     if (state !== "play") return;
@@ -5226,7 +6390,8 @@
       unlocked()
     ) {
       if (region >= 0) {
-        finishWood();
+        if (region >= 3) clearEast();
+        else finishWood();
         return;
       }
       if (stage === 3) {
@@ -5374,7 +6539,7 @@
     let { x, y, w, h } = l,
       [a, b, c, d, rock, shade, edge] =
         palettes[
-          region >= 0 ? region : stage === 3 ? (y > 32 * T ? 2 : 0) : stage
+          region >= 0 ? region % 3 : stage === 3 ? (y > 32 * T ? 2 : 0) : stage
         ];
     if (
       y + h < cam.y - 10 ||
@@ -5392,6 +6557,9 @@
               ["#1c1425", "#613b34", "#976144", "#c48551"],
               ["#160f24", "#472238", "#703740", "#ac6053"],
               ["#131331", "#34225c", "#5b3892", "#9b6fd0"],
+              ["#141321", "#42383b", "#735347", "#ba8555"],
+              ["#180a1b", "#51202d", "#a23829", "#ed7033"],
+              ["#121b32", "#443047", "#895734", "#efa342"],
             ][region]
           : y < 12 * T
             ? ["#28182a", "#523034", "#764136", "#a76040"]
@@ -5807,7 +6975,8 @@
       if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
     }
     arch(gate.x, gate.y, unlocked());
-    if (region >= 0) woodProps();
+    if (region >= 3) eastProps();
+    else if (region >= 0) woodProps();
     else if (chamber) vaultDraw();
     else {
       arch(33, threshold(), ready(stage));
@@ -5874,12 +7043,22 @@
         if (e.k >= 2 && e.wind <= 0 && e.rush <= 0) f %= 2;
         if (e.hurt > 0) g.filter = "brightness(220%)";
         sprite(
-          region >= 0 ? forest : e.k < 4 ? beasts : wild,
-          (region >= 0
+          region >= 3
+            ? emberAtlas
+            : region >= 0
+              ? forest
+              : e.k < 4
+                ? beasts
+                : wild,
+          (region >= 3
             ? e.boss
-              ? region
-              : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
-            : e.k % 4) *
+              ? region - 3
+              : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
+            : region >= 0
+              ? e.boss
+                ? region
+                : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
+              : e.k % 4) *
             4 +
             f,
           e.x,
@@ -5945,7 +7124,14 @@
                     ? 1
                     : 0;
       if (p.ground) rect(p.x - 10, p.y - 1, 20, 2, "#15102fa0");
-      sprite(hero, f, p.x, p.y + (f ? 0 : Math.sin(time * 4) * 0.65), 48, p.d);
+      sprite(
+        hero,
+        ride?.duck ? 1 : f,
+        p.x,
+        p.y + (f ? 0 : Math.sin(time * 4) * 0.65),
+        48,
+        p.d,
+      );
       if (D.armour !== 8) {
         const tone = ["", "#83ccff", "#76f799", "#d690ff", gold, cyan, white][
           D.armour - 8
@@ -5963,7 +7149,7 @@
               tone,
             );
       }
-      drawWeapon();
+      if (!ride) drawWeapon();
       if ((p.cut > 0.04 && weaponType() !== 3) || p.dive) {
         g.save();
         g.translate(p.x, p.y - 18);
@@ -6034,6 +7220,23 @@
       text(msg, 240, 251, 10, white);
       return;
     }
+    if (ride) {
+      const obstacle = ride.obstacles.find((a) => !a.done);
+      panel(108, 34, 264, 23);
+      text(
+        obstacle
+          ? (obstacle.low ? "JUMP • Space" : "DUCK • Hold ↓") +
+              "   " +
+              Math.ceil((obstacle.at - ride.distance) / 24) +
+              " tiles"
+          : "Depot ahead",
+        240,
+        49,
+        11,
+        gold,
+      );
+      return;
+    }
     let hint = signs.find((a) => abs(p.x - a.x) < 46 && abs(p.y - a.y) < 36)?.s;
     if (
       caches.some((a) => !a.open && abs(a.x - p.x) < 55 && abs(a.y - p.y) < 35)
@@ -6065,7 +7268,14 @@
     }
     if (region >= 0) {
       let i = byDevice();
-      if (atLocal()) hint = "↑ Talk • " + locals[region];
+      if (
+        region >= 3 &&
+        veins.some(
+          (a) => !a.mined && abs(a.x - p.x) < 48 && abs(a.y - p.y) < 28,
+        )
+      )
+        hint = "X • mine deposit";
+      else if (region < 3 && atLocal()) hint = "↑ Talk • " + locals[region];
       else if (i >= 0)
         hint = "↑ " + deviceName(i) + (devices[i].on ? " • lit" : "");
       else if (abs(p.x - gate.x) < 75 && abs(p.y - gate.y) < 60 && !unlocked())
@@ -6108,6 +7318,18 @@
     document
       .querySelector("nav")
       .classList.toggle("active", state === "play" || state === "pause");
+    if (state === "east") {
+      drawEast();
+      return;
+    }
+    if (state === "mechanism") {
+      paintDials();
+      return;
+    }
+    if (state === "forge") {
+      paintForge();
+      return;
+    }
     if (state === "chat") {
       paintChat();
       return;
@@ -6122,6 +7344,7 @@
     }
     if (state === "continent") {
       drawContinent();
+      emberButton();
       return;
     }
     if (state === "letter") {
@@ -6162,7 +7385,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("BLOOD OF THE VALKYRIE • R7B", 149, 160, 12);
+      text("THE EMBERLANDS • R7C", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",
@@ -6176,6 +7399,7 @@
     }
     if (state === "map") {
       drawMap();
+      emberButton();
       return;
     }
     if (state === "chart") {
@@ -6288,6 +7512,10 @@
       "art/forest.webp",
       "art/gear.webp",
       "art/wardrobe.webp",
+      "art/embermap.webp",
+      "art/embers.webp",
+      "art/anvil.webp",
+      "art/brass.webp",
     ].map((src) => {
       const img = new Image();
       img.src = src;
@@ -6313,6 +7541,10 @@
         forest,
         icons,
         armourFaces,
+        emberMap,
+        emberScenery,
+        emberItems,
+        emberAtlas,
       ] = images;
       requestAnimationFrame(loop);
     })

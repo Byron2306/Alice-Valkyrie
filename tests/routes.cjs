@@ -224,6 +224,79 @@ equipItem(6);arena();target=dummy(-33);p.chain=.4;p.combo=1;input("sword");asser
 equipItem(7);arena();input("sword");assert.equal(shots.filter(s=>s.arrow).length,3);
 equipItem(12);assert.equal(lifeBonus(),3);equipItem(13);arena();target=dummy(50);hurt();assert(target.chill>0);equipItem(14);assert.equal(spiritMax(),170);
 console.log("Weapon families, frozen platforms, armour, purchases and all legendary milestones OK")
+// Walk each Emberlands route with ordinary input. No relics required.
+D.weapon=0;D.armour=8;D.wear=-1;D.skills=[];D.stats=[0,0,0,0];cleared=0;echoes.clear();hollowDone=false;recovered.clear();stage=3;region=-1;overworld();
+input('east');assert.equal(state,'chat');input('ok');input();assert.equal(state,'east');
+chooseEast(1);visitEast();assert.equal(state,"east");chooseEast(0);
+forgeOpen();forgeStart();assert(!furnace);input("pause");input();
+function station(x){
+ useAt(x);
+ if(region===3){
+   assert(ride,"missed cart "+x+" at "+p.x/T+" y "+p.y/T);
+   if(!p.runes){for(let i=0;i<180&&ride;i++)input();assert(!ride&&!p.runes);useAt(x)}
+   for(let i=0;i<850&&ride;i++){
+    const obstacle=ride.obstacles.find(o=>!o.done),gap=obstacle?obstacle.at-ride.distance:999;
+    if(gap<56)input(obstacle.low?'jump':'down');else input()
+   }
+   assert(!ride);input()
+ }else{
+   assert.equal(state,'mechanism',region+" at "+x+" y "+p.y/T);
+   const orderD=region===4?[0,1,2]:[2,1,0];
+   for(let j of orderD){
+    if(state!=='mechanism')break;
+    while(task.slot!==j){input('right');input()}
+    for(let m=0;m<4&&state==='mechanism'&&task.turns[j]!==task.target[j];m++){input('ok');input()}
+   }
+   assert.equal(state,'play')
+ }
+}
+for(let n=0;n<3;n++){
+ chooseEast(n);visitEast();input("ok");input();
+ assert.equal(region,3+n);
+ if(!combatEnabled){foes=[];spikes=[]}
+ for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+n+" "+r.x/T+" "+r.y/T);
+ if(n===0){
+  station(6);chain(52,17);chain(48,25);station(50);chain(10,33);chain(5,41);station(7);chain(52,49);chain(37,57);chain(31,65)
+ }
+ if(n===1){
+  chain(13,65);station(9);chain(24,57);chain(44,49);chain(49,41);station(43);chain(39,33);chain(24,25);chain(16,17);station(11);chain(29,9)
+ }
+ if(n===2){
+  chain(37,17);station(41);chain(22,25);chain(16,33);chain(7,41);chain(14,49);station(6);chain(4,57);chain(32,65);chain(43,73);station(37);chain(17,81)
+ }
+ assert.equal(p.runes,3);walkWood(gate.x/T-4);assert.equal(state,"chat");input("ok");input();
+ for(let t=0;t<1800&&guardian.hp>0&&state==='play';t++){
+  let dx=guardian.x-p.x;tick(...(dx*p.d<0?[dx>0?"right":"left"]:[]),...(guardian.k===3&&guardian.rush>0?['jump']:[]))
+ }
+ assert(guardian.hp<=0&&state==="play","boss "+n+" "+state+" "+guardian.hp);
+ walkWood(gate.x/T);assert.equal(state,'chat');input("ok");input();assert.equal(state,'east');assert.equal(E.done,n+1);
+ console.log(towns[n+3],"all stations, route and boss OK");
+}
+input('smith');input();assert.equal(state,'forge');
+D.coin=1200;recipe=5;for(supply=0;supply<3;supply++)for(let j=0;j<16;j++)forgeStart();
+assert.equal(D.coin,624);supply=0;
+const oldLife=lifeBonus();
+for(recipe=0;recipe<5;recipe++){
+ const before=E.ore.slice();forgeStart();hammer();assert.equal(furnace.hammer,0);input("pause");input();assert(!furnace);assert.deepEqual(E.ore,before);
+ forgeStart();
+ for(let j=0;j<3;j++){
+  for(let t=0;t<250&&abs(heat()-sweet())>.08;t++)input();
+  input("ok");input()
+ }
+ assert(!furnace);
+ if(recipe<3)assert(owned(22+recipe)&&D.weapon===22+recipe);
+ forgeStart();assert(!furnace);assert.deepEqual(E.ore,before.map((v,i)=>v-price(recipe)[i]))
+}
+assert(E.edges.includes(24)&&E.mail.includes(D.armour)&&lifeBonus()===oldLife+1);
+equipItem(22);arena();target=dummy(30);second=dummy(90);p.chain=.4;p.combo=1;input("sword");assert(second.hp<60);
+equipItem(23);arena();target=dummy(35);input("sword");assert(target.chill>0&&shots.some(s=>s.ice));
+equipItem(24);arena();battle.mana=0;target=dummy(45);second=dummy(90);input("sword");for(let j=0;j<36;j++)input();assert(target.slow>0&&second.slow>0&&battle.mana>=10);
+console.log("Forge purchases, misses, cancellations, unique crafts, upgrades and legendary attacks OK");
+level(3,4);foes=[];spikes=[];let vein=veins[0],amount=E.ore[vein.kind];
+Object.assign(p,{x:vein.x,y:vein.y,cut:.2});eastTick();eastTick();assert.equal(E.ore[vein.kind],amount+2);
+Object.assign(p,{x:pits[0].x+24,y:pits[0].y,inv:0});let health=p.hp;eastTick();assert(p.hp<health);
+health=p.hp;p.inv=0;devices[0].on=true;eastTick();assert.equal(p.hp,health);
+console.log("Mining once per deposit and coolant protection OK");
 })();`,
   ctx,
 );
