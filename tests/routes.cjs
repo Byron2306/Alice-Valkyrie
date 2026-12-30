@@ -297,6 +297,65 @@ Object.assign(p,{x:vein.x,y:vein.y,cut:.2});eastTick();eastTick();assert.equal(E
 Object.assign(p,{x:pits[0].x+24,y:pits[0].y,inv:0});let health=p.hp;eastTick();assert(p.hp<health);
 health=p.hp;p.inv=0;devices[0].on=true;eastTick();assert.equal(p.hp,health);
 console.log("Mining once per deposit and coolant protection OK");
+state="map";region=-1;D.weapon=0;D.armour=8;D.wear=-1;
+input("depth");input();input("ok");input();assert.equal(state,"sea");
+dive=1;diveFromBell();assert.equal(state,"sea");
+function swimTo(goal){
+ const tx=Math.round(goal.x/T),ty=Math.round(goal.y/T),key=(x,y)=>y*50+x;
+ let q=[[tx,ty]],next=new Map([[key(tx,ty),null]]);
+ for(let [x,y] of q)for(let [a,b] of [[x+1,y],[x-1,y],[x,y-1],[x,y+1]]){
+   if(a<1||a>45||b<3||b>64||next.has(key(a,b))||land.some(l=>l.solid&&a*T+10>l.x&&a*T-10<l.x+l.w&&b*T-35<l.y+l.h&&b*T+5>l.y))continue;
+   next.set(key(a,b),[x,y]);q.push([a,b])
+ }
+ for(let t=0;t<3000&&state==="play";t++){
+   if(Math.hypot(goal.x-p.x,goal.y-p.y)<14)return;
+   let x=Math.round(p.x/T),y=Math.round(p.y/T);
+   let pt=next.get(key(x,y));
+   if(pt===undefined)pt=next.get(key(...q.reduce((a,b)=>Math.hypot(a[0]-p.x/T,a[1]-p.y/T)<Math.hypot(b[0]-p.x/T,b[1]-p.y/T)?a:b)))||[tx,ty];
+   let [u,v]=pt||[tx,ty],dx=u*T-p.x-p.v*.045,dy=v*T-p.y-p.u*.045;
+   tick(...(Math.abs(dx)>4?[dx>0?"right":"left"]:[]),...(Math.abs(dy)>4?[dy>0?"down":"up"]:[]))
+ }
+ assert.equal(state,'chat','swim '+region+' goal '+tx+','+ty+' at '+p.x/T+','+p.y/T+' '+state+' hp '+p.hp);
+}
+function tackle(i){
+ while(lock.cursor!==i){input('right');input()}
+ input('ok');input()
+}
+for(dive=0;dive<3;dive++){
+ diveFromBell();input('ok');input();assert.equal(region,6+dive);
+ if(!combatEnabled){foes=[];mines=[]}
+ for(let a of devices){
+  swimTo(a);input();if(state==='play')input('up');input();assert.equal(state,"lock");
+  input("pause");input();input("up");input();assert.equal(state,"lock");
+  if(!dive){
+   let solution=[[12,6,12,3,9,5,6,10,3],[10,10,12,9,6,9,10,3,10],[12,6,12,5,5,5,3,9,3]][a.index];
+   for(let i=0;i<9&&lock;i++)while(lock&&lock.cells[i]!==solution[i])tackle(i)
+  }else if(dive===1){
+   while(lock.listen>0)input();
+   tackle((lock.song[0]+1)%3);assert(lock.listen>0);while(lock.listen>0)input();
+   for(let i of lock.song)tackle(i)
+  }else for(let i of [[0,4],[1,5,6],[0,2,4,7]][a.index])tackle(i);
+  assert(a.on&&state==="play",dive+" seal "+a.index+" "+lock?.cells)
+ }
+ swimTo(point(30,61));assert.equal(state,"chat");input('ok');input();
+ for(let t=0;t<2400&&guardian.hp>0&&state==='play';t++){
+  let dx=guardian.x-p.x,dy=guardian.y-p.y;
+  tick(...(Math.abs(dx)>50||p.d*dx<0?[dx>0?"right":"left"]:[]),...(Math.abs(dy)>22?[dy>0?'down':'up']:[]))
+ }
+ assert(guardian.hp<=0&&state==="play","guardian "+dive+" hp "+guardian.hp+" "+state);
+ swimTo(gate);assert.equal(state,"chat");input("ok");input();assert.equal(state,"sea");assert(owned(25+dive));assert.equal(sea.done,dive+1);
+ console.log(towns[6+dive],"swim route, seals, boss and reward OK");
+}
+for(let i=25;i<=27;i++){equipItem(i);assert(equipped(i))}
+assert.equal(airMax(),60);assert.equal(lifeBonus(),2);arena();target=dummy(44);battle.mana=0;input("sword");assert(shots.length>=2&&battle.mana>=5);
+level(3,6);p.air=.001;let hpBefore=p.hp;input();assert.equal(p.hp,hpBefore-1);assert.equal(p.air,60);
+p.air=5;Object.assign(p,vents[0]);input();assert.equal(p.air,60);
+console.log("Trident, armour, amulet, air recovery and exhaustion OK");
+level(3,6);foes=[];Object.assign(p,point(18,5));let x0=p.x;input();const drift=p.x-x0;assert(drift>0);
+devices[0].on=true;input();assert(Math.abs(p.x-x0)<.001);D.wear=-1;input();assert(Math.abs(x0-p.x-2*drift)<.001);
+input("right","jump");assert(p.kick>0&&p.v>300);
+assert(!unlocked());input("pause");input();input("up");assert.equal(state,"sea");
+console.log("Flow reversal, Siren’s Eye resistance, kick, exit lock and return OK");
 })();`,
   ctx,
 );

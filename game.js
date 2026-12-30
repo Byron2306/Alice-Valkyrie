@@ -1162,6 +1162,7 @@
     Backspace: "refund",
     BracketLeft: "prev",
     BracketRight: "next",
+    KeyN: "depth",
     KeyG: "east",
     KeyF: "ferry",
     KeyB: "smith",
@@ -1263,6 +1264,7 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (seaTap(x, y)) return;
     if (emberTap(x, y)) return;
     if (skillTap(x, y)) return;
     if (woodTap(x, y)) return;
@@ -1362,6 +1364,9 @@
     "Cinderrail Mines",
     "The Molten Cathedral",
     "Ironheart Citadel",
+    "Keelgrave Reef",
+    "The Drowned Choir",
+    "Lantern Trench",
   ];
   const bosses = [
     "Briarjaw",
@@ -1370,6 +1375,9 @@
     "Coalbeard",
     "Vesta the Cinder Saint",
     "The Hour Warden",
+    "Hullbreaker",
+    "Cantora",
+    "Maw Below",
   ];
   const locals = ["Runa the miller", "Elder Alder", "Siv of the moon"];
   const missions = [
@@ -1419,6 +1427,7 @@
     "+1 heart",
   ];
   let heroData = {
+    sea: { done: 0, story: false },
     ember: { story: false, ore: [0, 0, 0], edges: [], mail: [], done: 0 },
     skills: [],
     stash: [],
@@ -2497,6 +2506,818 @@
     text("TAB / TAP TO RETURN", 240, 253, 10, cyan);
   }
 
+  // The Drowned Choir. Inventory IDs 25–27 stay separate from Brokk's recipes.
+  const sea = D.sea,
+    treasures = [
+      ["Undertow", "Trident hits launch two splitting waves."],
+      ["Pearlguard", "+2 hearts and twice the air supply."],
+      ["Siren’s Eye", "Half current drift and +5 spirit per hit."],
+    ];
+  const orders = [
+    "Divert three pumps. Follow the blue bubbles for air.",
+    "Echo the three shell choirs. Watch the notes light up.",
+    "Extinguish all three lures. Beware the amber lanterns.",
+  ];
+  const diveLines = [
+    "The bell came back with a child’s mitten in it. Still warm. Pip, if I tug the rope twice, haul us up. If I tug three times… bring a bigger sword.",
+    "Pip, those pipes are singing the names from your ledger. I can hear a second voice underneath. It’s teaching the children how to answer.",
+    "Three little lights ahead. Each one blinks when I say a name. The beast is using the prisoners as bait. Let’s give it something else to chew on.",
+  ];
+  const replies = [
+    "My divers cut that rope to keep you safe. Now you’ll have to go through me. Watch for his charge across the hull.",
+    "I sang the children to sleep. If they wake, so will the mouth beneath us. Slip between her rings of sound.",
+    "Your mother followed the lights too, Alice. Would you like to hear her voice? Dodge the golden volleys.",
+  ];
+  const returns = [
+    "Under the crab’s shell Alice finds a knotted rope. Two tugs. She pulls back twice. Far below, someone answers.",
+    "The last chord fades. A girl’s voice comes through the pipe. “When you reach the bottom, shut your eyes. It knows who you miss.”",
+    "Alice cuts the nets. One by one, little hands close around the rope. Pip counts every name home. There’s one left in the ledger, in Alice’s own handwriting. Mother.",
+  ];
+  let seaMap,
+    seaBG,
+    seaAtlas,
+    dive = 0,
+    seaChat = false,
+    streams = [],
+    vents = [],
+    mines = [],
+    lock = null;
+  const airMax = () => (D.armour === 26 ? 60 : 30);
+  function soundings() {
+    if (state === "map") backStage = stage;
+    region = -1;
+    stage = backStage;
+    ride = task = chamber = lock = null;
+    state = "sea";
+    silence();
+    toastEnd = 0;
+    if (!sea.story)
+      conversation(
+        9,
+        "Pip • Two tugs",
+        "That brass bell from Ironheart? It’s knocking. Two taps, then silence. That’s the signal to haul somebody up. Alice… the bell is empty.",
+        () => {
+          sea.story = true;
+          saveRPG();
+          state = "sea";
+        },
+        "Lower the bell",
+      );
+  }
+  function diveFromBell() {
+    if (dive > sea.done) return flash("Clear " + towns[dive + 5] + " first");
+    conversation(
+      9,
+      "Alice • " + towns[6 + dive],
+      diveLines[dive],
+      () => level(3, dive + 6),
+      "Dive",
+    );
+  }
+  function surfaceBell() {
+    let j = region - 6,
+      first = sea.done === j;
+    if (first) {
+      sea.done++;
+      D.stash.push(j + 25);
+      earn(125, 70);
+    }
+    playExitSFX();
+    conversation(
+      9,
+      first ? "Legendary • " + treasures[j][0] : towns[region],
+      returns[j],
+      () => {
+        soundings();
+        if (first) flash("I • Gear to equip " + treasures[j][0]);
+      },
+      "Surface",
+    );
+  }
+  function bellButton() {
+    panel(343, 30, 130, 19);
+    text("N • DIVING BELL", 408, 43, 10, cyan);
+  }
+  function drawSea() {
+    g.drawImage(seaMap, 0, 0, W, H);
+    for (let j = 0; j < 55; j++)
+      rect(
+        (j * 73 + Math.sin(clock + j) * 4 + W) % W,
+        207 - ((j * 23 + clock * (8 + (j % 11))) % 207),
+        2,
+        2,
+        "#bdfbff9a",
+      );
+    [
+      [89, 107],
+      [239, 136],
+      [392, 164],
+    ].forEach(([x, y], i) => {
+      if (dive === i) {
+        wire(x, 0, x, y - 35, gold, 1);
+        sprite(seaAtlas, 15, x, y + Math.sin(clock * 2) * 3, 55);
+      }
+      panel(x - 52, y, 104, 18);
+      text(
+        ["WRECK", "CHOIR", "TRENCH"][i],
+        x,
+        y + 12,
+        10,
+        dive === i ? gold : i > sea.done ? "#9692a5" : cyan,
+      );
+    });
+    ["G • EMBERLANDS", "I • ALICE", "ESC • HOME"].forEach((s, i) => {
+      panel(6 + i * 158, 5, 151, 21);
+      text(s, 81 + i * 158, 19, 10, white);
+    });
+    panel(6, 201, 468, 64);
+    sprite(seaAtlas, 12 + dive, 38, 260, 55);
+    text(towns[dive + 6], 72, 218, 14, gold, "left", "Georgia");
+    text(
+      dive < sea.done ? "RESCUED" : dive === sea.done ? "OPEN" : "LOCKED",
+      457,
+      218,
+      10,
+      cyan,
+      "right",
+    );
+    text(orders[dive], 72, 235, 10, white, "left");
+    text(
+      clock < toastEnd
+        ? toast
+        : "◀ ▶ Travel     ENTER / TAP • Dive     " + treasures[dive][0],
+      253,
+      255,
+      10,
+      cyan,
+    );
+  }
+  function seaKeys(ok, h, v, dt) {
+    if (hit("depth") && ["map", "continent", "east"].includes(state)) {
+      soundings();
+      return true;
+    }
+    if (state === "sea") {
+      if (hit("pause") || hit("depth")) overworld();
+      else if (hit("east")) eastMap();
+      else if (h || v) {
+        dive = clamp(dive + (h || v), 0, 2);
+        toastEnd = 0;
+        playNote(520, 0.1);
+      } else if (ok) diveFromBell();
+      return true;
+    }
+    if (state !== "lock") return false;
+    if (hit("pause")) {
+      state = "play";
+      lock = null;
+      return true;
+    }
+    let a = lock;
+    if (a.listen > 0) {
+      a.listen -= dt;
+      let n = Math.floor((a.song.length * 0.65 - a.listen) / 0.65);
+      if (n < a.song.length && n !== a.note) {
+        a.note = n;
+        chime(a.song[n]);
+      }
+    } else if (h || v)
+      a.cursor =
+        (a.cursor + h + (region === 7 ? v : v * 3) + a.cells.length) %
+        a.cells.length;
+    else if (ok) operate(a.cursor);
+    else if (hit("sword")) startLock(a.device);
+    return true;
+  }
+  function seaTap(x, y) {
+    if (
+      ["map", "continent", "east"].includes(state) &&
+      x >= 343 &&
+      y >= 30 &&
+      y <= 49
+    ) {
+      soundings();
+      return true;
+    }
+    if (state === "sea") {
+      let i = clamp(Math.floor(x / 160), 0, 2);
+      if (y < 32) {
+        if (!i) eastMap();
+        else if (i === 1) sheet();
+        else overworld();
+      } else if (y >= 200 || i === dive) diveFromBell();
+      else {
+        dive = i;
+        toastEnd = 0;
+      }
+      return true;
+    }
+    if (state !== "lock") return false;
+    if (y > 226) {
+      if (x < 240) startLock(lock.device);
+      else {
+        state = "play";
+        lock = null;
+      }
+    } else if (!(lock.listen > 0)) {
+      if (region === 7) {
+        if (y > 80 && y < 180 && x > 90 && x < 390)
+          operate(Math.floor((x - 90) / 100));
+      } else if (x >= 177 && x < 303 && y >= 73 && y < 199)
+        operate(Math.floor((x - 177) / 42) + 3 * Math.floor((y - 73) / 42));
+    }
+    return true;
+  }
+  const chime = (i) => playNote([330, 440, 554][i], 0.34, "sine", 0.23);
+  function flipReef(c, i) {
+    for (let j = 0; j < 9; j++)
+      if (
+        abs((j % 3) - (i % 3)) + abs(Math.floor(j / 3) - Math.floor(i / 3)) <=
+        1
+      )
+        c[j] ^= 1;
+  }
+  function startLock(device) {
+    state = "lock";
+    silence();
+    let i = device.index;
+    lock = { device, cursor: 0, cells: Array(9).fill(0), listen: 0 };
+    if (region === 6) {
+      // Bit masks clockwise from north. Each network has a complete west-east path.
+      lock.cells = [
+        [12, 6, 12, 3, 9, 5, 6, 10, 3],
+        [10, 10, 12, 9, 6, 9, 10, 3, 10],
+        [12, 6, 12, 5, 5, 5, 3, 9, 3],
+      ][i].map((m, j) => rotatePipe(m, (j * 5 + 1 + i) % 4));
+    } else if (region === 7) {
+      let song = [
+        [0, 2, 1],
+        [1, 0, 1, 2],
+        [2, 1, 0, 2, 0],
+      ][i];
+      Object.assign(lock, {
+        cells: [0, 1, 2],
+        song,
+        listen: song.length * 0.65,
+        note: -1,
+        step: 0,
+      });
+    } else
+      for (let j of [
+        [0, 4],
+        [1, 5, 6],
+        [0, 2, 4, 7],
+      ][i])
+        flipReef(lock.cells, j);
+  }
+  function rotatePipe(m, n = 1) {
+    return ((m << n) | (m >> (4 - n))) & 15;
+  }
+  function flood(c) {
+    let seen = new Set(c[0] & 8 ? [0] : []);
+    for (let i of seen)
+      for (let [d, k] of [-3, 1, 3, -1].entries()) {
+        if ((d === 1 && i % 3 === 2) || (d === 3 && i % 3 === 0)) continue;
+        if (c[i] & (1 << d) && c[i + k] & (1 << ((d + 2) % 4))) seen.add(i + k);
+      }
+    return seen;
+  }
+  function operate(i) {
+    const a = lock,
+      c = a.cells;
+    a.cursor = i;
+    let solved;
+    if (region === 6) {
+      c[i] = rotatePipe(c[i]);
+      solved = flood(c).has(8) && c[8] & 2;
+    }
+    if (region === 7) {
+      chime(i);
+      if (a.song[a.step] !== i) {
+        startLock(a.device);
+        return;
+      }
+      solved = ++a.step === a.song.length;
+    }
+    if (region === 8) {
+      flipReef(c, i);
+      solved = !c.some(Boolean);
+    }
+    if (region !== 7) playNote(240 + i * 35, 0.09);
+    if (!solved) return;
+    a.device.on = true;
+    p.runes++;
+    p.air = airMax();
+    p.inv = 1.5;
+    state = "play";
+    lock = null;
+    earn(18, 9);
+    playCheckpointSFX();
+    burst(p.x, p.y - 16, cyan, 18);
+    tell(
+      p.runes === 3
+        ? "Follow the gold to the guardian"
+        : ["Flow reversed", "Choir freed", "Lure silenced"][region - 6] +
+            " • " +
+            p.runes +
+            "/3",
+    );
+  }
+  function drawLock() {
+    scene();
+    rect(0, 0, W, H, "#010923ba");
+    panel(21, 10, 438, 248);
+    let a = lock,
+      c = a.cells,
+      j = region - 6;
+    text(
+      ["BILGE PUMP", "ECHO SHELLS", "FALSE STARS"][j] +
+        "   " +
+        (a.device.index + 1) +
+        " / 3",
+      240,
+      34,
+      15,
+      gold,
+    );
+    text(
+      [
+        "Connect the inlet to the outlet. Turn one pipe at a time.",
+        a.listen > 0
+          ? "Listen and watch the order of the shells."
+          : "Repeat the call. A wrong note replays it.",
+        "Darken every lure. Each flips its four neighbours too.",
+      ][j],
+      240,
+      56,
+      10,
+    );
+    if (j === 1) {
+      for (let k = 0; k < 3; k++) {
+        let x = 140 + 100 * k,
+          lit = a.listen > 0 && a.song[a.note] === k;
+        panel(x - 40, 89, 80, 75);
+        if (lit) rect(x - 37, 92, 74, 69, "#147393");
+        gem(x, 116, lit ? 18 : 12, lit ? white : [cyan, gold, "#ff80b9"][k]);
+        text(
+          ["LOW", "MID", "HIGH"][k],
+          x,
+          151,
+          11,
+          a.cursor === k ? gold : white,
+        );
+        if (a.cursor === k) rect(x - 35, 166, 70, 3, gold);
+      }
+      text(
+        a.listen > 0
+          ? "LISTEN"
+          : "YOUR TURN    " + a.step + " / " + a.song.length,
+        240,
+        195,
+        11,
+        cyan,
+      );
+    } else {
+      const wet = flood(c);
+      if (!j) {
+        text("IN ▶", 150, 98, 11, cyan);
+        text("▶ OUT", 335, 182, 11, gold);
+      }
+      c.forEach((v, i) => {
+        let x = 198 + (i % 3) * 42,
+          y = 94 + Math.floor(i / 3) * 42;
+        rect(x - 20, y - 20, 40, 40, i === a.cursor ? gold : "#476984");
+        rect(x - 18, y - 18, 36, 36, "#102140");
+        if (j) gem(x, y, v ? 12 : 5, v ? gold : "#415178");
+        else
+          [
+            [0, -20],
+            [20, 0],
+            [0, 20],
+            [-20, 0],
+          ].forEach(([u, w], d) => {
+            if (v & (1 << d))
+              wire(x, y, x + u, y + w, wet.has(i) ? cyan : "#95a0b4", 7);
+          });
+      });
+    }
+    text(
+      "Arrows • select    Enter / tap • " + ["rotate", "sound", "toggle"][j],
+      240,
+      217,
+      10,
+      cyan,
+    );
+    text("X • RESTART", 130, 242, 10);
+    text("ESC • LEAVE", 345, 242, 10);
+  }
+  // Each bulkhead has two or three passages. The final room opens into a boss arena.
+  const cuts = [
+    [
+      [8, 35],
+      [5, 24, 40],
+      [13, 32],
+      [6, 23, 42],
+      [14, 37],
+      [5, 26],
+    ],
+    [
+      [14, 37],
+      [7, 22],
+      [11, 28, 41],
+      [4, 19, 35],
+      [10, 29],
+      [16, 39],
+    ],
+    [
+      [6, 21, 40],
+      [12, 31],
+      [5, 24, 38],
+      [10, 34],
+      [4, 17, 28],
+      [8, 36],
+    ],
+  ];
+  function reefStage(n, { slab, mob, item, trail, sign }) {
+    const j = n - 6;
+    worldW = 46 * T;
+    worldH = 65 * T;
+    doors = [];
+    beacons = [];
+    caches = [];
+    found = 0;
+    required = 3;
+    veins = [];
+    mines = [];
+    streams = [];
+    vents = [];
+    spawn = point(3, 6);
+    gate = point(43, 61);
+    const nodes = [
+      [
+        [18, 1],
+        [7, 3],
+        [40, 5],
+      ],
+      [
+        [40, 1],
+        [6, 3],
+        [35, 5],
+      ],
+      [
+        [12, 1],
+        [41, 3],
+        [6, 5],
+      ],
+    ][j];
+    devices = nodes.map(([x, r], i) => ({
+      ...point(x, 6 + r * 9),
+      index: i,
+      on: false,
+    }));
+    slab(0, 0, 46);
+    slab(0, 64, 46);
+    cuts[j].forEach((holes, r) => {
+      let y = 6 + r * 9,
+        left = 0;
+      for (let x of holes) {
+        slab(left, y + 4, x - 2 - left);
+        left = x + 2;
+        trail(x - 1, y + 3, 3);
+      }
+      slab(left, y + 4, 46 - left);
+      let post = [
+        [27, 12, 20, 28, 9, 16],
+        [23, 29, 6, 25, 17, 21],
+        [14, 24, 18, 14, 36, 22],
+      ][j][r];
+      slab(post, r * 9 + 1 + (r % 2 ? 4 : 0), 2, 5);
+      let ledgeX = r % 2 ? 31 : 10;
+      if (
+        abs(ledgeX - post) > 5 &&
+        abs(ledgeX - (nodes[(r - 1) / 2]?.[0] ?? 0)) > 5
+      )
+        slab(ledgeX, y - 1, 4);
+      let air = point(holes[0], y + 2);
+      vents.push(air);
+      if (r % 2) beacons.push({ ...air });
+      vents.push(point(holes.at(-1), y + 1));
+      streams.push({
+        ...point(r % 2 ? 13 : 15, y - 3),
+        w: 16 * T,
+        h: 4 * T,
+        dx: ((j + r) % 2 ? -1 : 1) * (68 + j * 12),
+        dy: 0,
+        index: r >> 1,
+      });
+      streams.push({
+        ...point(holes.at(-1) - 2, y + 2),
+        w: 4 * T,
+        h: 6 * T,
+        dx: 0,
+        dy: r % 2 ? 80 : -78,
+        index: r >> 1,
+      });
+      const span = r % 2 ? 4 : 3;
+      for (let x of [5, 21, 38]) {
+        if (
+          abs(post - x) < 5 ||
+          nodes.some(([u, v]) => v === r && abs(u - x) < 5) ||
+          abs(ledgeX - x) < 4
+        )
+          continue;
+        mob(
+          [0, 1, 5][(r + j + Math.floor(x / 8)) % 3],
+          x,
+          y,
+          x - span,
+          x + span,
+        );
+      }
+      if (r % 2 === 0) {
+        let x = [41, 3, 42][r >> 1];
+        if (!D.chests.includes(n + "-" + x)) item(x, y - 2, "secret");
+        item(3, y + 2, "heart");
+      }
+      if (j === 2 || r % 2)
+        mines.push({ ...point(r % 2 ? 18 : 32, y + 1), index: r >> 1 });
+    });
+    vents.push(point(23, 60));
+    beacons.push(point(23, 60));
+    sign(3, 6, "Swim • Space kick • ↑ at seals • bubbles refill air");
+    mob([0, 1, 5][j], 36, 61, 25, 43);
+    guardian = foes.pop();
+    let hp = [17, 22, 26][j];
+    Object.assign(guardian, {
+      hp,
+      max: hp,
+      w: 55,
+      h: 52,
+      active: false,
+      boss: true,
+    });
+    spawnPlayer();
+    p.air = airMax();
+    p.kick = 0;
+    p.ground = null;
+  }
+  function swim(dt, dx, dy) {
+    p.air = Math.min(p.air, airMax()) - dt;
+    p.kick = Math.max(0, p.kick - dt);
+    if (dx) p.d = dx;
+    let len = Math.hypot(dx, dy) || 1,
+      speed = 157 * (1 + D.stats[1] * 0.04 + Number(wear(3)) * 0.12);
+    if ((hit("jump") || hit("vault")) && !p.kick) {
+      p.kick = 0.72;
+      p.v = ((dx || (!dy ? p.d : 0)) * 390) / len;
+      p.u = (dy * 390) / len;
+      burst(p.x, p.y - 12, cyan, 6);
+      sweep(190, 460, 0.11, 0.11);
+    }
+    if (p.kick < 0.55 && battle.dash <= 0) {
+      p.v += ((dx * speed) / len - p.v) * dt * 10;
+      p.u += ((dy * speed) / len - p.u) * dt * 10;
+    }
+    let u = p.v,
+      v = p.u;
+    for (let a of streams)
+      if (p.x > a.x && p.x < a.x + a.w && p.y > a.y && p.y < a.y + a.h) {
+        let k = (devices[a.index].on ? -1 : 1) * (wear(12) ? 0.5 : 1);
+        u += k * a.dx;
+        v += k * a.dy;
+      }
+    for (let axis of [0, 1]) {
+      if (!axis) p.x = clamp(p.x + u * dt, 10, worldW - 10);
+      else p.y += v * dt;
+      for (let l of land) {
+        if (
+          !l.solid ||
+          p.x + 9 <= l.x ||
+          p.x - 9 >= l.x + l.w ||
+          p.y <= l.y ||
+          p.y - 30 >= l.y + l.h
+        )
+          continue;
+        if (!axis) {
+          p.x = u > 0 ? l.x - 9 : l.x + l.w + 9;
+          p.v = 0;
+        } else {
+          p.y = v > 0 ? l.y : l.y + l.h + 30;
+          p.u = 0;
+        }
+      }
+    }
+    if (vents.some((a) => abs(p.x - a.x) < 32 && abs(p.y - a.y) < 53))
+      p.air = airMax();
+    if (p.air <= 0) {
+      p.air = airMax();
+      hurt(true);
+      tell("Out of air • returned to beacon");
+    }
+  }
+  function reefTick() {
+    if (region === 7)
+      for (let m of mines)
+        m.y = (16 + 18 * m.index) * T + Math.sin(time * 2.2 + m.index) * 44;
+    if (region === 8)
+      for (let m of mines)
+        m.x =
+          (Math.round(m.y / T) % 2 ? 32 : 18) * T +
+          Math.cos(time * 1.6 + m.index) * 60;
+    for (let m of mines)
+      if (!devices[m.index].on && Math.hypot(p.x - m.x, p.y - m.y) < 28) hurt();
+    if (state !== "play") return;
+    if (!guardian.active && p.runes === 3 && p.y >= 58 * T && p.x >= 22 * T) {
+      guardian.active = true;
+      foes.push(guardian);
+      shots = [];
+      conversation(
+        13 + region - 6,
+        bosses[region],
+        replies[region - 6],
+        () => {
+          state = "play";
+          p.inv = 1.5;
+        },
+        "Fight",
+      );
+    }
+  }
+  function leviathan(e, dt) {
+    const j = region - 6;
+    e.y += clamp(p.y - e.y, -48 * dt, 48 * dt);
+    e.y = clamp(e.y, 58 * T + 16, 63 * T);
+    if (e.wind > 0) {
+      e.wind -= dt;
+      if (e.wind <= 0) {
+        if (j !== 1) e.rush = 0.55;
+        if (j > 0)
+          for (let k = 0; k < (j === 1 ? 10 : 5); k++) {
+            let angle =
+              j === 1
+                ? (k * Math.PI) / 5 + time
+                : Math.atan2(p.y - e.y, p.x - e.x) + (k - 2) * 0.29;
+            fire(
+              e.x,
+              e.y - 18,
+              Math.cos(angle) * 135,
+              Math.sin(angle) * 135,
+              true,
+            );
+          }
+      }
+    } else if (e.rush > 0) {
+      e.rush -= dt;
+      e.x += e.d * 282 * dt;
+    } else if (e.cd <= 0) {
+      e.d = Math.sign(p.x - e.x) || 1;
+      e.wind = 0.62;
+      e.cd = j === 2 ? 2.25 : 2.8;
+    } else e.x += Math.sign(p.x - e.x) * dt * (j === 1 ? 28 : 47);
+  }
+  function reefProps() {
+    // Tether chains, pipework and luminous fans identify the three depths.
+    for (let l of land) {
+      if (!l.solid || l.y > cam.y + H + 65 || l.y + l.h < cam.y - 52) continue;
+      for (let x = l.x + 19; x < l.x + l.w - 5; x += 67) {
+        if (x < cam.x - 30 || x > cam.x + W + 30) continue;
+        let seed = (x * 17 + l.y * 3) % 11;
+        if (region === 6 && seed < 4) {
+          for (let n = 0; n < seed + 3; n++) {
+            let y = l.y + l.h + n * 6;
+            rect(x - 2, y, 5, 7, "#291d27");
+            rect(x - 1, y + 1, 3, 5, "#916046");
+            rect(x, y + 2, 1, 3, ink);
+          }
+        }
+        if (region === 7) {
+          for (let k = 0; k < 3; k++) {
+            let h = 10 + ((seed + k * 7) % 13) * 2;
+            rect(x + k * 7, l.y - h, 6, h, "#442660");
+            rect(x + k * 7 + 2, l.y - h, 2, h, "#bf89b0");
+            rect(x + k * 7 - 1, l.y - h, 8, 3, "#fce4b6");
+          }
+        } else
+          for (let k = -1; k <= 1; k++) {
+            let px = x,
+              py = l.y;
+            for (let z = 1; z < 6 + (seed % 5); z++) {
+              let nx =
+                x +
+                k * z * 1.6 +
+                Math.sin(time * 1.8 + x + z * 0.55) * z * 0.55;
+              wire(px, py, nx, py - 4, region === 6 ? "#126356" : "#42377a", 3);
+              if (z % 2)
+                rect(
+                  nx - 2,
+                  py - 5,
+                  5,
+                  3,
+                  region === 6 ? "#39b789" : "#9364ca",
+                );
+              px = nx;
+              py -= 4;
+            }
+            rect(px - 1, py, 3, 3, region === 6 ? "#a4e881" : "#ff98c9");
+          }
+      }
+    }
+    const inView = (a) =>
+      abs(a.x - cam.x - 240) < 300 && abs(a.y - cam.y - 135) < 225;
+    for (let a of streams) {
+      if (a.y > cam.y + H + 30 || a.y + a.h < cam.y) continue;
+      let on = devices[a.index].on,
+        d = Math.sign(a.dx || a.dy) * (on ? -1 : 1);
+      rect(a.x, a.y, a.w, a.h, on ? "#4ef4d51b" : "#67c2ff24");
+      for (let k = 0; k < 17; k++) {
+        let x =
+            a.x +
+            ((((k * 53 + (a.dx ? d * clock * 72 : 0)) % a.w) + a.w) % a.w),
+          y =
+            a.y +
+            ((((k * 23 + (a.dy ? d * clock * 72 : 0)) % a.h) + a.h) % a.h);
+        text(
+          a.dx ? (d > 0 ? "»" : "«") : d > 0 ? "↓" : "↑",
+          x,
+          y,
+          13,
+          on ? "#90ffde" : "#8ddcff",
+        );
+      }
+    }
+    g.save();
+    for (let a of vents)
+      if (inView(a)) {
+        for (let k = 0; k < 10; k++) {
+          let x = a.x + Math.sin(clock * 2 + k) * 11,
+            y = a.y + 14 - ((clock * 40 + k * 11) % 82);
+          g.strokeStyle = cyan;
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(x, y, 2 + (k % 4), 0, 7);
+          g.stroke();
+          rect(x - 2, y - 2, 2, 2, white);
+        }
+        text("AIR", a.x, a.y + 25, 10, cyan);
+      }
+    g.restore();
+    for (let a of mines)
+      if (!devices[a.index].on && inView(a)) {
+        let r = 14 + Math.sin(clock * 4) * 3;
+        for (let j = 0; j < 8; j++)
+          wire(
+            a.x,
+            a.y - 14,
+            a.x + r * Math.cos(j * 0.785),
+            a.y - 14 + r * Math.sin(j * 0.785),
+            gold,
+            2,
+          );
+        gem(a.x, a.y - 14, 10, "#ff5e40");
+      }
+    for (let a of devices)
+      if (inView(a)) {
+        sprite(seaAtlas, 15, a.x, a.y + 8, 48);
+        gem(a.x, a.y - 44, 6, a.on ? cyan : gold);
+        text(a.on ? "FREE" : deviceName(a.index), a.x, a.y - 57, 10, white);
+      }
+    for (let k = 0; k < 25; k++)
+      rect(
+        cam.x + ((k * 89 + Math.sin(k + clock) * 5 + W) % W),
+        cam.y + H - ((k * 41 + clock * 19) % H),
+        2,
+        2,
+        "#baf7ff8a",
+      );
+  }
+  function reefChart(scale) {
+    for (let a of [...devices, ...vents])
+      gem(
+        38 + a.x * scale,
+        24 + a.y * scale - 3,
+        a.on === undefined ? 2 : 5,
+        a.on === undefined ? cyan : a.on ? white : gold,
+      );
+    text(bosses[region], 256, 48, 14, gold, "left");
+    printLines(orders[region - 6], 256, 72, 198, 10);
+    text(
+      "Seals " + p.runes + "/3 • Air " + Math.ceil(p.air) + "s",
+      256,
+      136,
+      11,
+      cyan,
+      "left",
+    );
+    printLines(
+      "Swim with arrows. Space to kick against the flow. Press up at gold seals. Blue vents refill air.",
+      256,
+      155,
+      195,
+      10,
+    );
+    text("TAB / TAP TO RETURN", 240, 253, 10, cyan);
+  }
+
   // Skill points are derived from level, including levels earned before R7B.
   let icons,
     armourFaces,
@@ -2604,6 +3425,7 @@
       ...arsenal,
       ...kit,
       ...designs.map(([name, body]) => [name, body, "Brokk’s forge"]),
+      ...treasures,
     ],
     shopList = [18, 19, 20, 1, 2, 3, 9, 10, 11];
   const legends = [4, 5, 6, 7, 12, 13, 14];
@@ -2623,15 +3445,24 @@
     return i === 0 || i === 8 || D.stash.includes(i);
   }
   const equipped = (i) =>
-    i < 8 || i >= 22 ? D.weapon === i : i < 15 ? D.armour === i : wear(i - 15);
+    i < 8 || (i >= 22 && i <= 25)
+      ? D.weapon === i
+      : i < 15 || i === 26
+        ? D.armour === i
+        : wear(i - 15);
   const slot = (i) =>
-    i < 8 || i >= 22 ? "Weapon" : i < 15 ? "Armour" : "Accessory";
+    i < 8 || (i >= 22 && i <= 25)
+      ? "Weapon"
+      : i < 15 || i === 26
+        ? "Armour"
+        : "Accessory";
   const weaponType = () =>
     D.weapon >= 22
-      ? [0, 1, 3][D.weapon - 22]
+      ? [0, 1, 3, 1][D.weapon - 22]
       : [0, 1, 2, 3, 0, 1, 2, 3][D.weapon];
   const lifeBonus = () =>
-    Number(E.mail.includes(D.armour)) + ({ 9: 2, 12: 3, 13: 2 }[D.armour] || 0);
+    Number(E.mail.includes(D.armour)) +
+    ({ 9: 2, 12: 3, 13: 2, 26: 2 }[D.armour] || 0);
   const spiritMax = () =>
     100 + 40 * Number(learned(15)) + 30 * Number(D.armour === 14);
   function newBattle() {
@@ -2653,8 +3484,8 @@
   }
   function equipItem(i) {
     if (!owned(i)) return flash("Find this item first");
-    if (i < 8 || i >= 22) D.weapon = i;
-    else if (i < 15) D.armour = i;
+    if (i < 8 || (i >= 22 && i <= 25)) D.weapon = i;
+    else if (i < 15 || i === 26) D.armour = i;
     else D.wear = equipped(i) ? -1 : i - 15;
     if (screenFrom === "play") {
       p.hp = Math.min(maxHP(), p.hp);
@@ -2800,14 +3631,15 @@
     text("K / Esc • Return", 366, 251, 10, cyan);
   }
   function gearIcon(i, x, y, w) {
-    if (i >= 22) emberIcon(i - 22, x, y, w);
+    if (i >= 25) sprite(seaAtlas, i - 13, x + w / 2, y + w, w);
+    else if (i >= 22) emberIcon(i - 22, x, y, w);
     else icon(i, x, y, w);
   }
   function inventory() {
     const i = focusGear,
       entry = goods[i],
       legend = i >= 22 || legends.includes(i);
-    outfit(D.armour - 8, 17, 51, 104);
+    outfit(D.armour === 26 ? 5 : D.armour - 8, 17, 51, 104);
     text("ALICE   Lv " + D.level, 69, 170, 11, gold);
     [D.weapon, D.armour, D.wear < 0 ? -1 : D.wear + 15].forEach((v, j) => {
       rect(17 + j * 36, 179, 32, 32, "#4b4360");
@@ -2864,21 +3696,23 @@
       "left",
     );
     const where =
-      i >= 22
-        ? "Emberlands"
-        : i >= 15
-          ? [
-              "Runa",
-              "Elder Alder",
-              "Siv",
-              "Smith",
-              "Smith",
-              "Smith",
-              "Sky pier",
-            ][i - 15]
-          : legend
-            ? entry[2]
-            : "Smith • " + entry[2] + " g";
+      i >= 25
+        ? towns[i - 19]
+        : i >= 22
+          ? "Emberlands"
+          : i >= 15
+            ? [
+                "Runa",
+                "Elder Alder",
+                "Siv",
+                "Smith",
+                "Smith",
+                "Smith",
+                "Sky pier",
+              ][i - 15]
+            : legend
+              ? entry[2]
+              : "Smith • " + entry[2] + " g";
     text(
       owned(i) ? entry[1] : "Find at " + where + " • " + entry[1],
       240,
@@ -2916,7 +3750,7 @@
     }
     if (
       hit("skills") &&
-      ["sheet", "map", "continent", "play", "east"].includes(state)
+      ["sheet", "map", "continent", "play", "east", "sea"].includes(state)
     ) {
       skillScreen();
       return true;
@@ -3130,6 +3964,12 @@
     l.t = 2.4;
   }
   function onStrike(e) {
+    if (wear(12)) spirit(5);
+    if (D.weapon === 25)
+      for (let slope of [-80, 80]) {
+        fire(e.x + p.d * 28, e.y - 16, 290 * p.d, slope);
+        shots.at(-1).power = 2;
+      }
     if (D.armour === 12) spirit(4);
     if (D.weapon === 22 && p.combo === 2 && !battle.flame) {
       battle.flame = true;
@@ -3253,7 +4093,10 @@
         poly(
           D.weapon === 22
             ? "#ff742e"
-            : D.weapon === 23 || D.weapon === 4 || D.weapon === 5
+            : D.weapon === 25 ||
+                D.weapon === 23 ||
+                D.weapon === 4 ||
+                D.weapon === 5
               ? cyan
               : white,
           length - 6,
@@ -3318,17 +4161,20 @@
   }
   function conversation(i, title, line, next, action = "Continue") {
     silence();
+    seaChat = state === "sea";
     eastChat = state === "east";
     dialog = { i, title, line, next, action };
     state = "chat";
   }
   function paintChat() {
     if (region >= 0) scene();
+    else if (seaChat) drawSea();
     else if (eastChat) drawEast();
     else drawContinent();
     rect(0, 0, W, H, "#080c26ae");
     panel(12, 108, 456, 151);
-    if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
+    if (dialog.i >= 13) sprite(seaAtlas, (dialog.i - 13) * 4, 78, 232, 113);
+    else if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
     else if (dialog.i === 9) actor(4, 22, 122, 114);
     else portraitW(dialog.i, 22, 122, 114);
     text(dialog.title, 149, 134, 15, gold, "left", "Georgia");
@@ -3525,7 +4371,7 @@
       11,
       cyan,
     );
-    if (tab === 0) outfit(D.armour - 8, 21, 68, 100);
+    if (tab === 0) outfit(D.armour === 26 ? 5 : D.armour - 8, 21, 68, 100);
     else portraitW(tab === 3 ? 3 : tab === 1 ? 4 : row, 21, 68, 100);
     text(
       tab === 0
@@ -3736,10 +4582,14 @@
     const h = Number(hit("right")) - Number(hit("left")),
       v = Number(hit("down")) - Number(hit("up"));
     if (combatMenus(ok, h, v)) return true;
-    if (["play", "continent", "map", "east"].includes(state) && hit("pack")) {
+    if (
+      ["play", "continent", "map", "east", "sea"].includes(state) &&
+      hit("pack")
+    ) {
       sheet();
       return true;
     }
+    if (seaKeys(ok && !hit("sword"), h, v, dt)) return true;
     if (emberKeys(ok, h, v, dt)) return true;
     if (state === "map" && hit("ferry")) {
       continent();
@@ -4088,15 +4938,17 @@
   }
   let forest;
   const deviceName = (i) =>
-    region >= 3
-      ? ["Cart", "Valve", "Gear"][region - 3] + " " + (i + 1)
-      : region === 0
-        ? "Sluice " + (i + 1)
-        : region === 1
-          ? ["Seed", "Leaf", "Crown"][i]
-          : i >= 3
-            ? "Dial • shift light"
-            : ["Azure star", "Rose star", "Azure star"][i];
+    region >= 6
+      ? ["Pump", "Choir", "Lure"][region - 6] + " " + (i + 1)
+      : region >= 3
+        ? ["Cart", "Valve", "Gear"][region - 3] + " " + (i + 1)
+        : region === 0
+          ? "Sluice " + (i + 1)
+          : region === 1
+            ? ["Seed", "Leaf", "Crown"][i]
+            : i >= 3
+              ? "Dial • shift light"
+              : ["Azure star", "Rose star", "Azure star"][i];
   const byDevice = () =>
     devices.findIndex((a) => abs(a.x - p.x) < 29 && abs(a.y - p.y) < 28);
   function woodAction(i) {
@@ -4246,8 +5098,23 @@
     });
   }
   function woodBG() {
-    const backdrop = region >= 3 ? emberScenery : scapes;
+    const backdrop = region >= 6 ? seaBG : region >= 3 ? emberScenery : scapes;
     let h = backdrop.height / 3;
+    if (region >= 6) {
+      g.drawImage(
+        backdrop,
+        ((backdrop.width - 400) * cam.x) / (worldW - W),
+        (region - 6) * h + 4,
+        400,
+        h - 8,
+        0,
+        -cam.y * 0.04,
+        560,
+        342,
+      );
+      rect(0, 0, W, H, "#02122969");
+      return;
+    }
     for (let i = -1; i < 2; i++)
       g.drawImage(
         backdrop,
@@ -4277,6 +5144,7 @@
       );
   }
   function woodChart(scale) {
+    if (region >= 6) return reefChart(scale);
     if (region >= 3) return eastChart(scale);
     g.save();
     g.translate(38, 24);
@@ -4478,16 +5346,19 @@
       ledge(x - 1, y, 2);
     }
     if (region >= 0)
-      return (region >= 3 ? emberStage : woodStage)(region, {
-        slab,
-        ledge,
-        shaft,
-        mob,
-        sign,
-        item,
-        trap,
-        trail,
-      });
+      return (region >= 6 ? reefStage : region >= 3 ? emberStage : woodStage)(
+        region,
+        {
+          slab,
+          ledge,
+          shaft,
+          mob,
+          sign,
+          item,
+          trap,
+          trail,
+        },
+      );
     // Rootfall Hollow. Each cut in the bedrock joins two playable floors.
     if (n === 3) {
       const floor = (x, y, w, h = 2) => slab(x, y, w, h);
@@ -5212,154 +6083,163 @@
       p[k] = Math.max(0, (p[k] || 0) - dt);
     const dx = +held("right") - held("left"),
       dy = +held("down") - held("up");
-    if (hit("jump")) p.buffer = 0.13;
-    if (hit("sword")) p.queue = 0.15;
-    if (p.ground || p.rope) p.air = true;
-    if (p.ground) p.coyote = echoes.has(0) ? 0.165 : 0.095;
-    if (
-      hit("jump") &&
-      p.air &&
-      !p.coyote &&
-      !p.rope &&
-      !p.dive &&
-      hasRelic(3)
-    ) {
-      p.air = false;
-      p.buffer = 0;
-      p.u = -365;
-      p.vault = true;
-      burst(p.x, p.y, cyan);
-      playJumpSFX();
-    }
-    if (dy && !p.dive && p.u >= 0 && !p.drop && !p.buffer && !held("vault"))
-      p.rope =
-        ropes.find(
-          (r) =>
-            abs(p.x - r.x) < 11 &&
-            p.y >= r.y - 1 &&
-            p.y <= r.end + 1 &&
-            (dy > 0 ? p.y < r.end : p.y > r.y),
-        ) || p.rope;
-    if (p.rope) {
-      let r = p.rope;
-      p.x = r.x;
-      p.y = clamp(p.y + dy * 118 * dt, r.y, r.end);
-      p.v = p.u = 0;
-      p.ground = null;
-      if (dy < 0 && p.y - r.y < 1) p.y = r.y;
-      if (dx || p.buffer || p.y === r.end || p.y === r.y) {
-        p.rope = null;
-        p.drop = 0.001;
-        p.coyote = 0.1;
-        if (!dx && !p.buffer) p.drop = 0;
-      }
-    }
-    if (dx && !p.cut) p.d = dx;
-    if (!p.rope) {
-      let accel = (p.ground ? 1500 : 980) * dt;
-      p.v += clamp(
-        dx *
-          161 *
-          (1 +
-            Number(D.armour === 10) * 0.1 +
-            0.04 * D.stats[1] +
-            0.12 * Number(wear(3))) -
-          p.v,
-        -accel,
-        accel,
-      );
+    if (region >= 6) {
+      if (hit("sword")) p.queue = 0.15;
+      swim(dt, dx, dy);
+    } else {
+      if (hit("jump")) p.buffer = 0.13;
+      if (hit("sword")) p.queue = 0.15;
+      if (p.ground || p.rope) p.air = true;
+      if (p.ground) p.coyote = echoes.has(0) ? 0.165 : 0.095;
       if (
-        p.buffer &&
-        held("down") &&
-        p.ground?.one &&
-        !land.some(
-          (l) => l.solid && p.y === l.y && p.x > l.x - 9 && p.x < l.x + l.w + 9,
-        )
+        hit("jump") &&
+        p.air &&
+        !p.coyote &&
+        !p.rope &&
+        !p.dive &&
+        hasRelic(3)
       ) {
-        p.drop = 0.2;
-        p.y += 3;
-        p.buffer = p.coyote = 0;
-        p.ground = null;
-      }
-      if ((p.buffer || held("vault")) && p.coyote) {
-        p.vault = held("vault");
-        p.u = p.vault ? -547 : -424;
-        p.buffer = p.coyote = 0;
-        p.ground = null;
-        burst(p.x, p.y, p.vault ? cyan : white, 5);
+        p.air = false;
+        p.buffer = 0;
+        p.u = -365;
+        p.vault = true;
+        burst(p.x, p.y, cyan);
         playJumpSFX();
       }
-      if (!held("jump") && !p.vault && p.u < -190) p.u = -190;
-      p.u = Math.min(
-        hasRelic(1) && held("jump") && !p.dive ? (pair(2) ? 65 : 105) : 580,
-        p.u + 1030 * dt,
-      );
-      p.x = clamp(p.x + p.v * dt, 10, worldW - 10);
-      if ((stage === 3 || p.y > 22 * T) && p.ground && !p.rope) {
-        const next = land.find(
-          (l) =>
-            !l.one &&
-            p.x >= l.x &&
-            p.x < l.x + l.w &&
-            abs(surface(l, p.x) - p.y) < 2,
-        );
-        if (next) p.y = surface(next, p.x);
+      if (dy && !p.dive && p.u >= 0 && !p.drop && !p.buffer && !held("vault"))
+        p.rope =
+          ropes.find(
+            (r) =>
+              abs(p.x - r.x) < 11 &&
+              p.y >= r.y - 1 &&
+              p.y <= r.end + 1 &&
+              (dy > 0 ? p.y < r.end : p.y > r.y),
+          ) || p.rope;
+      if (p.rope) {
+        let r = p.rope;
+        p.x = r.x;
+        p.y = clamp(p.y + dy * 118 * dt, r.y, r.end);
+        p.v = p.u = 0;
+        p.ground = null;
+        if (dy < 0 && p.y - r.y < 1) p.y = r.y;
+        if (dx || p.buffer || p.y === r.end || p.y === r.y) {
+          p.rope = null;
+          p.drop = 0.001;
+          p.coyote = 0.1;
+          if (!dx && !p.buffer) p.drop = 0;
+        }
       }
-      for (let l of land)
+      if (dx && !p.cut) p.d = dx;
+      if (!p.rope) {
+        let accel = (p.ground ? 1500 : 980) * dt;
+        p.v += clamp(
+          dx *
+            161 *
+            (1 +
+              Number(D.armour === 10) * 0.1 +
+              0.04 * D.stats[1] +
+              0.12 * Number(wear(3))) -
+            p.v,
+          -accel,
+          accel,
+        );
         if (
-          !l.one &&
-          p.y - 32 < l.y + l.h &&
-          p.y > surface(l, p.x) + 0.1 &&
-          !((stage === 3 || p.y > 22 * T) && abs(p.y - surface(l, p.x)) < 5) &&
-          p.x + 9 > l.x &&
-          p.x - 9 < l.x + l.w
+          p.buffer &&
+          held("down") &&
+          p.ground?.one &&
+          !land.some(
+            (l) =>
+              l.solid && p.y === l.y && p.x > l.x - 9 && p.x < l.x + l.w + 9,
+          )
         ) {
-          p.x = p.x < l.x + l.w / 2 ? l.x - 9 : l.x + l.w + 9;
-          p.v = 0;
+          p.drop = 0.2;
+          p.y += 3;
+          p.buffer = p.coyote = 0;
+          p.ground = null;
         }
-      let prev = p.y;
-      p.y += p.u * dt;
-      p.ground = null;
-      for (let l of land)
-        if (
-          l.solid &&
-          p.u < 0 &&
-          prev - 32 >= l.y + l.h &&
-          p.y - 32 < l.y + l.h &&
-          p.x + 9 > l.x &&
-          p.x - 9 < l.x + l.w
-        ) {
-          p.y = l.y + l.h + 32;
-          p.u = 0;
-          p.vault = false;
+        if ((p.buffer || held("vault")) && p.coyote) {
+          p.vault = held("vault");
+          p.u = p.vault ? -547 : -424;
+          p.buffer = p.coyote = 0;
+          p.ground = null;
+          burst(p.x, p.y, p.vault ? cyan : white, 5);
+          playJumpSFX();
         }
-      for (let l of land)
-        if (
-          p.u >= 0 &&
-          prev <= surface(l, p.x) + 0.01 &&
-          p.y >= surface(l, p.x) &&
-          p.x + 9 > l.x &&
-          p.x - 9 < l.x + l.w &&
-          !(l.one && p.drop)
-        ) {
-          if (p.dive || p.u > 490) {
-            burst(p.x, l.y, gold);
-            sample("hit", 1.3, 0.52);
+        if (!held("jump") && !p.vault && p.u < -190) p.u = -190;
+        p.u = Math.min(
+          hasRelic(1) && held("jump") && !p.dive ? (pair(2) ? 65 : 105) : 580,
+          p.u + 1030 * dt,
+        );
+        p.x = clamp(p.x + p.v * dt, 10, worldW - 10);
+        if ((stage === 3 || p.y > 22 * T) && p.ground && !p.rope) {
+          const next = land.find(
+            (l) =>
+              !l.one &&
+              p.x >= l.x &&
+              p.x < l.x + l.w &&
+              abs(surface(l, p.x) - p.y) < 2,
+          );
+          if (next) p.y = surface(next, p.x);
+        }
+        for (let l of land)
+          if (
+            !l.one &&
+            p.y - 32 < l.y + l.h &&
+            p.y > surface(l, p.x) + 0.1 &&
+            !(
+              (stage === 3 || p.y > 22 * T) &&
+              abs(p.y - surface(l, p.x)) < 5
+            ) &&
+            p.x + 9 > l.x &&
+            p.x - 9 < l.x + l.w
+          ) {
+            p.x = p.x < l.x + l.w / 2 ? l.x - 9 : l.x + l.w + 9;
+            p.v = 0;
           }
-          p.y = surface(l, p.x);
-          p.u = 0;
-          p.ground = l;
-          p.dive = p.vault = false;
-          break;
-        }
-    }
-    if (p.ground && abs(p.v) > 80 && time > (p.stepAt || 0)) {
-      p.stepAt = time + 0.18;
-      sweep(p.ground.one ? 175 : 107, 54, 0.074, 0.14);
-    }
-    if (p.rope && dy && time > (p.chainAt || 0)) {
-      p.chainAt = time + 0.19;
-      playNote(1175, 0.07, "triangle", 0.085);
+        let prev = p.y;
+        p.y += p.u * dt;
+        p.ground = null;
+        for (let l of land)
+          if (
+            l.solid &&
+            p.u < 0 &&
+            prev - 32 >= l.y + l.h &&
+            p.y - 32 < l.y + l.h &&
+            p.x + 9 > l.x &&
+            p.x - 9 < l.x + l.w
+          ) {
+            p.y = l.y + l.h + 32;
+            p.u = 0;
+            p.vault = false;
+          }
+        for (let l of land)
+          if (
+            p.u >= 0 &&
+            prev <= surface(l, p.x) + 0.01 &&
+            p.y >= surface(l, p.x) &&
+            p.x + 9 > l.x &&
+            p.x - 9 < l.x + l.w &&
+            !(l.one && p.drop)
+          ) {
+            if (p.dive || p.u > 490) {
+              burst(p.x, l.y, gold);
+              sample("hit", 1.3, 0.52);
+            }
+            p.y = surface(l, p.x);
+            p.u = 0;
+            p.ground = l;
+            p.dive = p.vault = false;
+            break;
+          }
+      }
+      if (p.ground && abs(p.v) > 80 && time > (p.stepAt || 0)) {
+        p.stepAt = time + 0.18;
+        sweep(p.ground.one ? 175 : 107, 54, 0.074, 0.14);
+      }
+      if (p.rope && dy && time > (p.chainAt || 0)) {
+        p.chainAt = time + 0.19;
+        playNote(1175, 0.07, "triangle", 0.085);
+      }
     }
     if (p.queue && !p.cut && !p.dive) {
       p.queue = 0;
@@ -5367,7 +6247,7 @@
       p.chain = 0.61;
       p.cut = (p.combo === 2 ? 0.32 : 0.225) + (weaponType() === 2 ? 0.11 : 0);
       battle.flame = false;
-      if (weaponType() === 3 && !(held("down") && !p.ground)) {
+      if (weaponType() === 3 && !(region < 6 && held("down") && !p.ground)) {
         for (let slope of D.weapon === 7 ? [-68, 0, 68] : [0]) {
           fire(p.x, p.y - 17, p.d * 430, slope);
           Object.assign(shots.at(-1), {
@@ -5384,7 +6264,7 @@
       }
       p.hit = new Set();
       playAttackSFX();
-      if (held("down") && !p.ground && !p.rope) {
+      if (region < 6 && held("down") && !p.ground && !p.rope) {
         p.dive = true;
         p.u = 510;
       }
@@ -5490,7 +6370,22 @@
           if (region >= 0) {
             D.chests.push(region + "-" + a.x / T);
             earn(20, 25);
-            tell("Treasury • 25 coins and 20 XP");
+            if (region >= 6) {
+              let id = [41, 3, 42].indexOf(a.x / T);
+              tell(
+                [
+                  "A silver button • Ivar",
+                  "A torn sail • Astrid",
+                  "A whale tooth • Tor",
+                  "A cracked flute • Lise",
+                  "A tiny boot • Bjorn",
+                  "A brass reed • Asa",
+                  "A blindfold • Dag",
+                  "A warm mitten • Edda",
+                  "A lock of hair • Mother",
+                ][(region - 6) * 3 + id] + "   +25 gold",
+              );
+            } else tell("Treasury • 25 coins and 20 XP");
           } else tell("Hidden crown!   +25");
         }
         if (a.k === "star") {
@@ -5517,7 +6412,8 @@
       }
       e.cd -= dt;
       e.hurt -= dt;
-      if (e.k >= 4) {
+      if (region >= 6 && e.boss) leviathan(e, dt);
+      else if (e.k >= 4) {
         if (e.k === 5 || e.k === 7)
           e.y = e.base + Math.sin(time * 3 + e.phase) * 12;
         if (e.wind > 0) {
@@ -5610,7 +6506,8 @@
         e.x = clamp(e.x, e.a, e.b);
         if (e.k === 0) e.rush = 0;
       }
-      if (e.k === 1) e.y = e.base + Math.sin(time * 3 + e.phase) * 16;
+      if (e.k === 1 && !(region >= 6 && e.boss))
+        e.y = e.base + Math.sin(time * 3 + e.phase) * 16;
       let vertical = p.y > e.y - e.h - 2 && p.y - 29 < e.y;
       if (
         (p.dive || (p.vault && p.u > 0)) &&
@@ -5693,6 +6590,7 @@
           ) {
             if (s.pierce?.has(e)) continue;
             damage(e, s.power || 1 + Number(wear(2)));
+            if (wear(12)) spirit(5);
             if (s.ice) frost(e);
             if (s.pierce) {
               s.pierce.add(e);
@@ -6318,7 +7216,13 @@
     if (state === "pause") {
       if (hit("restart")) level(stage, region);
       else if (hit("up"))
-        region >= 3 ? eastMap() : region >= 0 ? continent() : overworld();
+        region >= 6
+          ? soundings()
+          : region >= 3
+            ? eastMap()
+            : region >= 0
+              ? continent()
+              : overworld();
       else if (ok) state = "play";
       return;
     }
@@ -6343,7 +7247,10 @@
         return;
       }
       if (region >= 0 && byDevice() >= 0) {
-        if (region >= 3) eastObjective(devices[byDevice()]);
+        if (region >= 6) {
+          let a = devices[byDevice()];
+          if (!a.on) startLock(a);
+        } else if (region >= 3) eastObjective(devices[byDevice()]);
         else woodAction(byDevice());
         return;
       }
@@ -6357,7 +7264,8 @@
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    if (region >= 3) eastTick();
+    if (region >= 6) reefTick();
+    else if (region >= 3) eastTick();
     else if (region >= 0) woodTick();
     else if (chamber) vaultTick(dt);
     else meet();
@@ -6390,7 +7298,8 @@
       unlocked()
     ) {
       if (region >= 0) {
-        if (region >= 3) clearEast();
+        if (region >= 6) surfaceBell();
+        else if (region >= 3) clearEast();
         else finishWood();
         return;
       }
@@ -6560,6 +7469,9 @@
               ["#141321", "#42383b", "#735347", "#ba8555"],
               ["#180a1b", "#51202d", "#a23829", "#ed7033"],
               ["#121b32", "#443047", "#895734", "#efa342"],
+              ["#041422", "#0b3547", "#126465", "#35be9e"],
+              ["#0c0828", "#322050", "#733779", "#e57bbc"],
+              ["#040822", "#142446", "#254966", "#708ba8"],
             ][region]
           : y < 12 * T
             ? ["#28182a", "#523034", "#764136", "#a76040"]
@@ -6975,7 +7887,8 @@
       if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
     }
     arch(gate.x, gate.y, unlocked());
-    if (region >= 3) eastProps();
+    if (region >= 6) reefProps();
+    else if (region >= 3) eastProps();
     else if (region >= 0) woodProps();
     else if (chamber) vaultDraw();
     else {
@@ -7043,22 +7956,32 @@
         if (e.k >= 2 && e.wind <= 0 && e.rush <= 0) f %= 2;
         if (e.hurt > 0) g.filter = "brightness(220%)";
         sprite(
-          region >= 3
-            ? emberAtlas
-            : region >= 0
-              ? forest
-              : e.k < 4
-                ? beasts
-                : wild,
-          (region >= 3
+          region >= 6
+            ? seaAtlas
+            : region >= 3
+              ? emberAtlas
+              : region >= 0
+                ? forest
+                : e.k < 4
+                  ? beasts
+                  : wild,
+          (region >= 6
             ? e.boss
-              ? region - 3
-              : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
-            : region >= 0
+              ? region - 6
+              : e.k === 0
+                ? 0
+                : e.k === 1
+                  ? 1
+                  : 2
+            : region >= 3
               ? e.boss
-                ? region
-                : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
-              : e.k % 4) *
+                ? region - 3
+                : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
+              : region >= 0
+                ? e.boss
+                  ? region
+                  : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
+                : e.k % 4) *
             4 +
             f,
           e.x,
@@ -7124,17 +8047,28 @@
                     ? 1
                     : 0;
       if (p.ground) rect(p.x - 10, p.y - 1, 20, 2, "#15102fa0");
+      if (region >= 6) {
+        g.save();
+        g.translate(p.x, p.y - 18);
+        g.rotate(p.d * clamp(abs(p.v) / 210, 0, 0.82));
+        g.translate(-p.x, -p.y + 18);
+      }
       sprite(
         hero,
-        ride?.duck ? 1 : f,
+        region >= 6 && !p.cut
+          ? 4 + (Math.floor(time * 7) % 8)
+          : ride?.duck
+            ? 1
+            : f,
         p.x,
         p.y + (f ? 0 : Math.sin(time * 4) * 0.65),
         48,
         p.d,
       );
+      if (region >= 6) g.restore();
       if (D.armour !== 8) {
         const tone = ["", "#83ccff", "#76f799", "#d690ff", gold, cyan, white][
-          D.armour - 8
+          D.armour === 26 ? 5 : D.armour - 8
         ];
         rect(p.x - 7, p.y - 20, 14, 3, ink);
         rect(p.x - 6, p.y - 20, 12, 2, tone);
@@ -7187,6 +8121,21 @@
     gem(413, 17, 7, cyan);
     text(p.runes + " / " + required, 442, 21, 11);
     g.restore();
+    if (region >= 6) {
+      panel(172, 30, 136, 16);
+      text(
+        "AIR " + Math.ceil(p.air),
+        197,
+        42,
+        9,
+        p.air < 8 ? "#ff8777" : white,
+      );
+      rect(221, 36, 80, 5, ink);
+      rect(221, 36, (80 * p.air) / airMax(), 5, p.air < 8 ? "#ff7755" : cyan);
+    }
+    if (region >= 6) {
+      rect(221, 42, 80 * (1 - p.kick / 0.72), 2, gold);
+    }
     let boss = !chamber && guardian.active && guardian.hp > 0 ? guardian : null;
     if (!boss) {
       panel(111, 7, 89, 18);
@@ -7268,7 +8217,8 @@
     }
     if (region >= 0) {
       let i = byDevice();
-      if (
+      if (region >= 6 && p.air < 8) hint = "Low air • find a bubble vent";
+      else if (
         region >= 3 &&
         veins.some(
           (a) => !a.mined && abs(a.x - p.x) < 48 && abs(a.y - p.y) < 28,
@@ -7320,8 +8270,11 @@
       .classList.toggle("active", state === "play" || state === "pause");
     if (state === "east") {
       drawEast();
+      bellButton();
       return;
     }
+    if (state === "sea") return drawSea();
+    if (state === "lock") return drawLock();
     if (state === "mechanism") {
       paintDials();
       return;
@@ -7345,6 +8298,7 @@
     if (state === "continent") {
       drawContinent();
       emberButton();
+      bellButton();
       return;
     }
     if (state === "letter") {
@@ -7385,7 +8339,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("THE EMBERLANDS • R7C", 149, 160, 12);
+      text("DROWNED CHOIR • R7D", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",
@@ -7400,6 +8354,7 @@
     if (state === "map") {
       drawMap();
       emberButton();
+      bellButton();
       return;
     }
     if (state === "chart") {
@@ -7516,6 +8471,9 @@
       "art/embers.webp",
       "art/anvil.webp",
       "art/brass.webp",
+      "art/bell.webp",
+      "art/abyss.webp",
+      "art/tide.webp",
     ].map((src) => {
       const img = new Image();
       img.src = src;
@@ -7545,6 +8503,9 @@
         emberScenery,
         emberItems,
         emberAtlas,
+        seaMap,
+        seaBG,
+        seaAtlas,
       ] = images;
       requestAnimationFrame(loop);
     })
