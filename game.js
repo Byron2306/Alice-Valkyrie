@@ -246,7 +246,7 @@
         recovered.add(i);
   } catch {}
   const pair = (n) => recovered.has(2 * n) && recovered.has(2 * n + 1);
-  const maxHP = () => (pair(0) ? 6 : 5);
+  const maxHP = () => (pair(0) ? 6 : 5) + D.stats[3] + 2 * Number(wear(1));
   const keyOf = (n, i) => 20 + n * 10 + i;
   const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
   const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
@@ -815,7 +815,7 @@
       claim = true;
       playCheckpointSFX();
       burst(p.x, p.y - 15, gold, 20);
-      tell(gifts[stage] + " • enter the arch");
+      tell(region >= 0 ? "Gate opened" : gifts[stage] + " • enter the arch");
     }
   }
   let claim = false;
@@ -1149,6 +1149,9 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyF: "ferry",
+    KeyB: "smith",
+    KeyI: "pack",
     KeyH: "book",
     KeyV: "voice",
     Tab: "chart",
@@ -1238,6 +1241,7 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (woodTap(x, y)) return;
     if (state === "book") {
       if (x < 195) browse(-1);
       else if (x > 285) browse(1);
@@ -1310,7 +1314,1151 @@
     message = s;
     notice = 2;
   }
-  function level(n) {
+  // Whisperwood has a separate save so the original campaign can still migrate independently.
+  let atlas,
+    scapes,
+    folk,
+    region = -1,
+    port = 0,
+    boat = 0,
+    backStage = 3,
+    screenFrom,
+    tab = 0,
+    row = 0,
+    toast = "",
+    toastEnd = 0,
+    dialog,
+    devices = [],
+    errands = [],
+    moon = 0;
+  const towns = ["Mossbell Village", "The Hollow Oak", "Moonlit Warrens"];
+  const bosses = ["Briarjaw", "The Withered One", "The Tollkeeper"];
+  const locals = ["Runa the miller", "Elder Alder", "Siv of the moon"];
+  const missions = [
+    "Turn the three sluices with ↑. Their wheels drive the ferry.",
+    "Wake the heartwood with ↑ in order. Seed, leaf, then crown.",
+    "Use ↑ at a moon dial to change the light. Bind each matching star with ↑.",
+  ];
+  const briefs = [
+    "Three mornings now, the ferry’s come in empty. Even the dead have stopped arriving. Someone’s put a padlock on the river.",
+    "They drilled into my heart to make a toll road. Wake my roots before the last of the old paths closes.",
+    "A bird in a silver mask has been taking names off the passenger list. Your raven knows his whistle. Ask him why.",
+  ];
+  const side = [
+    [
+      "Bread for the crossing",
+      "flour sacks",
+      "My sister baked for every crossing. Find her three flour sacks and I’ll light the ovens again.",
+      "Smell that? The first loaf goes to the ferryman. The second’s yours.",
+    ],
+    [
+      "A nest in winter",
+      "gilded eggs",
+      "Three gilded eggs fell when the branches shook. Bring them back before the crows spot them.",
+      "Three little heartbeats. Hold still, little raven. They think you’re their father.",
+    ],
+    [
+      "Names in the dark",
+      "lost names",
+      "Look for three lost names in the caves. I can stitch them back onto the list.",
+      "Anja. Leif. Inge. I’ll read them aloud so the river remembers.",
+    ],
+  ];
+  const kit = [
+    ["Millstone ring", "Sword hits deal +1 damage", 0],
+    ["Nestling cloak", "Two extra hearts", 0],
+    ["Moon glass", "Stars deal +1 damage", 0],
+    ["Copper spurs", "Run 12% faster", 55],
+    ["Sunsteel edge", "Finishers deal +3 damage", 85],
+    ["Raven brooch", "One extra rescue per stage", 110],
+    ["Pilot’s star", "Bonus XP on every coin pickup", 0],
+  ];
+  const stats = ["Might", "Agility", "Spirit", "Vitality"];
+  const benefits = [
+    "+1 finisher damage",
+    "+4% run speed",
+    "6% faster star recharge",
+    "+1 heart",
+  ];
+  let heroData = {
+    level: 1,
+    xp: 0,
+    coin: 0,
+    points: 1,
+    stats: [0, 0, 0, 0],
+    bag: [],
+    wear: -1,
+    done: 0,
+    jobs: [0, 0, 0],
+    bits: [0, 0, 0],
+    chests: [],
+    story: false,
+    sites: 0,
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem("alice-continent-1"));
+    if (saved?.stats?.length === 4) Object.assign(heroData, saved);
+  } catch {}
+  const D = heroData,
+    wear = (i) => D.wear === i,
+    needed = () => 35 + D.level * 15;
+  function saveRPG() {
+    try {
+      localStorage.setItem("alice-continent-1", JSON.stringify(D));
+    } catch {
+      flash("Storage unavailable • session only");
+    }
+  }
+  function flash(s) {
+    toast = s;
+    toastEnd = clock + 2.7;
+  }
+  function earn(xp, cash) {
+    D.coin += cash;
+    if (D.level < 16) D.xp += xp + Number(wear(6) && cash > 0);
+    while (D.level < 16 && D.xp >= needed()) {
+      D.xp -= needed();
+      D.level++;
+      D.points++;
+      flash("Level " + D.level + " • I to train");
+      playCheckpointSFX();
+    }
+    saveRPG();
+  }
+  const countJob = (i) => [1, 2, 4].filter((b) => D.bits[i] & b).length;
+  function portraitW(i, x, y, w) {
+    const a = folk.width / 3,
+      b = folk.height / 3;
+    g.drawImage(folk, (i % 3) * a, Math.floor(i / 3) * b, a, b, x, y, w, w);
+  }
+  function conversation(i, title, line, next, action = "Continue") {
+    silence();
+    dialog = { i, title, line, next, action };
+    state = "chat";
+  }
+  function paintChat() {
+    if (region >= 0) scene();
+    else drawContinent();
+    rect(0, 0, W, H, "#080c26ae");
+    panel(12, 108, 456, 151);
+    if (dialog.i === 9) actor(4, 22, 122, 114);
+    else portraitW(dialog.i, 22, 122, 114);
+    text(dialog.title, 149, 134, 15, gold, "left", "Georgia");
+    printLines(dialog.line, 149, 154, 304, 10);
+    text("ENTER / TAP • " + dialog.action, 450, 245, 10, cyan, "right");
+  }
+  function continent() {
+    if (state === "map") backStage = stage;
+    silence();
+    chamber = null;
+    sight = -1;
+    region = -1;
+    stage = backStage;
+    state = "continent";
+    boat = docks[port];
+    if (!D.story)
+      conversation(
+        9,
+        "Pip • westbound",
+        "Spring at last. The ferryman’s been sailing all week without a single passenger. I know a place where the river goes under the trees. And yes, I know who lives there.",
+        () => {
+          D.story = true;
+          saveRPG();
+          state = "continent";
+        },
+        "Sail to Mossbell",
+      );
+  }
+  function job(i, inLevel = false) {
+    if (i > D.done) return flash("Clear " + towns[i - 1] + " first");
+    const [quest, , start, end] = side[i],
+      j = D.jobs[i],
+      paid = j !== 2 && D.bits[i] === 7;
+    conversation(
+      i,
+      locals[i] + " • " + quest,
+      j === 2
+        ? end
+        : paid
+          ? end + " Take the " + kit[i][0] + "."
+          : start + " Found " + countJob(i) + "/3.",
+      () => {
+        if (paid) {
+          D.jobs[i] = 2;
+          D.bag.push(i);
+          earn(65, 30);
+          flash(kit[i][0] + " • I to equip");
+        } else if (!j) {
+          D.jobs[i] = 1;
+          saveRPG();
+          flash("Quest accepted • " + quest);
+        }
+        state = inLevel ? "play" : "continent";
+      },
+      paid ? "Claim reward" : !j ? "Accept quest" : "Close",
+    );
+  }
+  function visit() {
+    if (port > D.done) return flash("Clear " + towns[port - 1] + " first");
+    conversation(
+      port,
+      locals[port],
+      briefs[port] + " " + missions[port],
+      () => level(3, port),
+      "Explore",
+    );
+  }
+  function finishWood() {
+    let n = region;
+    const first = D.done === n;
+    if (first) {
+      D.done++;
+      earn(90, 45);
+    }
+    playExitSFX();
+    conversation(
+      n === 2 ? 9 : n,
+      first ? "Crossing cleared  •  +90 XP  +45 coins" : towns[n],
+      [
+        "The mill’s turning! A passenger left this branch on the dock. It’s growing towards the oak, even in the dark.",
+        "The old trail is open. Something below the Warrens is counting the dead. Listen for the chime of a silver coin.",
+        "I used to carry his ledger. Every name I crossed out bought me another day in the sun. Then I saw Finn’s name. Alice… I stole the book.",
+      ][n],
+      () => {
+        continent();
+        flash(
+          countJob(n) === 3 && D.jobs[n] !== 2
+            ? "X • return to " + locals[n]
+            : "Crossing restored",
+        );
+      },
+      "Return to the map",
+    );
+  }
+  function sheet(shop = false) {
+    screenFrom = state;
+    tab = shop ? 3 : 0;
+    row = 0;
+    state = "sheet";
+    silence();
+    toastEnd = 0;
+  }
+  const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH"];
+  function rows() {
+    return tab === 0 ? 4 : tab === 1 ? Math.max(1, D.bag.length) : 3;
+  }
+  function sheetAction() {
+    if (tab === 0) {
+      if (!D.points) return flash("Gain XP to earn a point");
+      if (D.stats[row] >= 4) return flash("Attribute mastered");
+      D.stats[row]++;
+      D.points--;
+      if (row === 3 && screenFrom === "play") p.hp++;
+    } else if (tab === 1) {
+      if (!D.bag.length) return flash("Visit the smith or finish a quest");
+      let i = D.bag[row];
+      D.wear = wear(i) ? -1 : i;
+      flash(wear(i) ? "Equipped • " + kit[i][0] : "Accessory removed");
+      if (screenFrom === "play") p.hp = Math.min(maxHP(), p.hp);
+    } else if (tab === 2) {
+      if (screenFrom !== "continent")
+        return flash("Visit Whisperwood to speak to locals");
+      port = row;
+      state = "continent";
+      job(port);
+      return;
+    } else {
+      let i = row + 3,
+        cost = kit[i][2];
+      if (screenFrom !== "continent")
+        return flash("Trade on the Whisperwood map");
+      if (D.bag.includes(i)) return flash("Already owned");
+      if (D.coin < cost)
+        return flash("Need " + (cost - D.coin) + " more coins");
+      D.coin -= cost;
+      D.bag.push(i);
+      flash("Purchased • equip on Gear");
+    }
+    saveRPG();
+    playCollectSFX();
+  }
+  function drawSheet() {
+    rect(0, 0, W, H, ink);
+    panel(7, 5, 466, 259);
+    pages.forEach((s, i) => {
+      if (tab === i) rect(15 + i * 113, 12, 109, 23, "#593a5e");
+      text(s, 69 + i * 113, 28, 11, tab === i ? gold : white);
+    });
+    text(
+      "Lv " +
+        D.level +
+        "    XP " +
+        (D.level >= 16 ? "MAX" : D.xp + "/" + needed()) +
+        "    " +
+        D.points +
+        " pts    " +
+        D.coin +
+        " coins",
+      240,
+      52,
+      11,
+      cyan,
+    );
+    if (tab === 0) face(21, 68, 100, 1);
+    else portraitW(tab === 3 ? 3 : tab === 1 ? 4 : row, 21, 68, 100);
+    text(
+      tab === 0
+        ? "ALICE"
+        : tab === 3
+          ? "BROKK"
+          : tab === 1
+            ? "SATCHEL"
+            : locals[row],
+      71,
+      182,
+      10,
+      gold,
+    );
+    for (let i = 0; i < rows(); i++) {
+      let item = tab === 1 ? D.bag[i] : i + 3;
+      const name =
+        tab === 0
+          ? stats[i] + "   " + D.stats[i] + "/4"
+          : tab === 2
+            ? side[i][0]
+            : kit[item]?.[0] || "No gear yet";
+      const mark =
+        tab === 0
+          ? "+"
+          : tab === 2
+            ? D.jobs[i] === 2
+              ? "DONE"
+              : countJob(i) + "/3"
+            : tab === 3
+              ? D.bag.includes(item)
+                ? "OWNED"
+                : kit[item][2] + " g"
+              : wear(item)
+                ? "WORN"
+                : "";
+      let y = 64 + i * 19;
+      if (i === row) rect(132, y, 326, 19, "#385278");
+      text(name, 140, y + 15, 11, i === row ? gold : white, "left");
+      text(mark, 450, y + 15, 10, cyan, "right");
+    }
+    const detail =
+      tab === 0
+        ? benefits[row]
+        : tab === 2
+          ? towns[row] +
+            " • " +
+            side[row][1] +
+            (D.jobs[row] === 0
+              ? " • speak to local"
+              : D.jobs[row] === 2
+                ? " • complete"
+                : " • return at 3/3")
+          : kit[tab === 1 ? D.bag[row] : row + 3]?.[1] || "One accessory slot";
+    text(clock < toastEnd ? toast : detail, 240, 211, 10, gold);
+    text(
+      "◀ ▶ Page   ↑ ↓ Select   ENTER / tap • " +
+        ["Train", "Equip", "Talk", "Buy"][tab],
+      240,
+      232,
+      10,
+    );
+    text("I / ESC / TAP HERE TO CLOSE", 240, 251, 10, cyan);
+  }
+  const route = [
+    [108, 172],
+    [151, 180],
+    [204, 171],
+    [243, 147],
+    [288, 148],
+    [311, 130],
+    [279, 115],
+    [304, 100],
+    [278, 88],
+    [304, 100],
+    [279, 115],
+    [311, 130],
+    [288, 148],
+    [349, 159],
+    [394, 163],
+    [423, 151],
+  ];
+  const docks = [0, 8, 15];
+  function drawContinent() {
+    g.drawImage(atlas, 0, 0, W, H);
+    for (let i = 0; i < 48; i++) {
+      const x = (i * 137 + clock * 7) % 480,
+        y = 220 + ((i * 23) % 47);
+      if (x > 130) rect(x, y, 3 + Math.sin(i + clock) * 2, 1, "#bdfffd9a");
+    }
+    for (let i = 0; i < 3; i++) {
+      let [x, y] = route[docks[i]],
+        w = [78, 74, 78][i];
+      panel(x - w / 2, y - 50, w, 17);
+      text(
+        ["MOSSBELL", "HOLLOW OAK", "WARRENS"][i],
+        x,
+        y - 38,
+        10,
+        port === i ? gold : white,
+      );
+      gem(
+        x,
+        y - 27 + 2 * Math.sin(clock * 3),
+        6,
+        D.done > i ? cyan : D.done === i ? gold : "#907f91",
+      );
+      if (D.jobs[i] === 1)
+        text(D.bits[i] === 7 ? "!" : "?", x + 14, y - 22, 13, gold);
+    }
+    discoveries();
+    const i = Math.floor(boat),
+      a = route[i],
+      b = route[i + 1] || a,
+      t = boat - i,
+      x = a[0] + (b[0] - a[0]) * t,
+      y = a[1] + (b[1] - a[1]) * t;
+    sprite(
+      hero,
+      boat === docks[port] ? 0 : 4 + (Math.floor(clock * 9) % 8),
+      x,
+      y,
+      32,
+      boat > docks[port] ? -1 : 1,
+    );
+    sprite(
+      beasts,
+      4 + (Math.floor(clock * 7) % 4),
+      x - 16,
+      y - 17 + Math.sin(clock * 5) * 2,
+      17,
+      -1,
+    );
+    for (let i = 0; i < 3; i++) {
+      panel(5 + 159 * i, 5, 152, 21);
+      text(
+        [
+          "F • FJORDS",
+          "I • ALICE   Lv " + D.level,
+          "B • SMITH   " + D.coin + " g",
+        ][i],
+        81 + i * 159,
+        19,
+        10,
+        i === 1 ? gold : white,
+      );
+    }
+    panel(6, 205, 468, 60);
+    portraitW(port, 11, 210, 50);
+    text(sight < 0 ? towns[port] : sites[sight][2], 69, 220, 12, gold, "left");
+    text(
+      sight >= 0
+        ? D.sites > sight
+          ? "FOUND"
+          : "DISCOVERY"
+        : D.done > port
+          ? "RESTORED"
+          : port === D.done
+            ? "OPEN"
+            : "SEALED",
+      461,
+      220,
+      10,
+      cyan,
+      "right",
+    );
+    text(
+      sight >= 0
+        ? sites[sight][4] +
+            " • " +
+            (D.sites > sight ? "Visited" : sites[sight][6])
+        : clock < toastEnd
+          ? toast
+          : port > D.done
+            ? "Restore " + towns[port - 1] + " to open this road."
+            : D.jobs[port] === 1
+              ? side[port][0] +
+                " • " +
+                countJob(port) +
+                "/3   •   X to visit " +
+                locals[port]
+              : missions[port].split(".")[0],
+      69,
+      237,
+      9,
+      white,
+      "left",
+    );
+    text(
+      sight >= 0
+        ? "◀ ▶ Sites    ↓ Roads    ENTER / TAP • Visit"
+        : "◀ ▶ Travel    ↑ Sites    X • Talk    ENTER • Explore",
+      69,
+      254,
+      10,
+      cyan,
+      "left",
+    );
+  }
+  function selectPort(i) {
+    port = clamp(i, 0, 2);
+    toastEnd = 0;
+    playNote(660, 0.08);
+  }
+  function woodKeys(ok) {
+    if (state === "chat") {
+      if (ok || hit("pause")) dialog.next();
+      return true;
+    }
+    const h = Number(hit("right")) - Number(hit("left")),
+      v = Number(hit("down")) - Number(hit("up"));
+    if (state === "sheet") {
+      if (hit("pause") || hit("pack")) state = screenFrom;
+      else if (h) {
+        tab = (tab + h + 4) % 4;
+        row = 0;
+        toastEnd = 0;
+      } else if (v) row = (row + v + rows()) % rows();
+      else if (ok) sheetAction();
+      return true;
+    }
+    if (["play", "continent", "map"].includes(state) && hit("pack")) {
+      sheet();
+      return true;
+    }
+    if (state === "map" && hit("ferry")) {
+      continent();
+      return true;
+    }
+    if (state !== "continent") return false;
+    if (hit("ferry") || hit("pause")) overworld();
+    else if (hit("smith")) sheet(true);
+    else if (v) sight = v > 0 ? -1 : port;
+    else if (h && sight >= 0) sight = (sight + 3 + h) % 3;
+    else if (ok && sight >= 0) discovery(sight);
+    else if (h) selectPort(port + h);
+    else if (hit("sword")) job(port);
+    else if (ok) visit();
+    boat += clamp(docks[port] - boat, -0.095, 0.095);
+    return true;
+  }
+  function woodTap(x, y) {
+    if (state === "sheet") {
+      if (y < 40) {
+        tab = clamp(Math.floor((x - 10) / 113), 0, 3);
+        row = 0;
+        toastEnd = 0;
+      } else if (y >= 239) state = screenFrom;
+      else if (y >= 64 && y < 64 + 19 * rows() && x >= 130) {
+        row = Math.floor((y - 64) / 19);
+        sheetAction();
+      } else if (y >= 215) sheetAction();
+      return true;
+    }
+    if (state === "map" && y < 32 && x >= 275 && x < 375) {
+      continent();
+      return true;
+    }
+    if (state === "play" && y < 31 && x > 273 && x < 345) {
+      sheet();
+      return true;
+    }
+    if (state !== "continent") return false;
+    if (y < 32) {
+      if (x < 160) overworld();
+      else sheet(x >= 320);
+    } else if (y >= 204) {
+      if (sight >= 0) discovery(sight);
+      else if (x < 155) job(port);
+      else visit();
+    } else if (y > 175 && x < 76) overworld();
+    else {
+      let landmark = sites.findIndex(([a, b]) => Math.hypot(a - x, b - y) < 22);
+      if (landmark >= 0) {
+        discovery(landmark);
+        return true;
+      }
+      sight = -1;
+      let i = x < 201 ? 0 : x < 352 ? 1 : 2;
+      if (i === port) visit();
+      else selectPort(i);
+    }
+    return true;
+  }
+  const point = (x, y) => ({ x: x * T, y: y * T });
+  function woodStage(n, { slab, ledge, shaft, mob, sign, item, trap, trail }) {
+    // Floor plans run from the canopy down. Each shaft has a one-way lip.
+    const sections = [
+      [[11, 34], [6, 26, 44], [17, 40], [9, 32], [20, 45], [7, 36], []],
+      [
+        [6, 24],
+        [15, 34],
+        [5, 27],
+        [12, 32],
+        [7, 23],
+        [17, 35],
+        [5, 28],
+        [14, 33],
+        [],
+      ],
+      [
+        [8, 34, 48],
+        [17, 43],
+        [6, 26],
+        [14, 39, 50],
+        [22, 45],
+        [9, 31],
+        [17, 44],
+        [],
+      ],
+    ][n];
+    const width = [52, 40, 56][n],
+      floor = (j) => 9 + j * 7,
+      end = sections.length - 1;
+    worldW = width * T;
+    worldH = (floor(end) + 3) * T;
+    doors = [];
+    beacons = [];
+    caches = [];
+    found = 0;
+    required = 3;
+    moon = 0;
+    spawn = point(3, floor(n === 1 ? end : 0));
+    gate = point(width - 3, floor(n === 1 ? 0 : end));
+    for (let [j, holes] of sections.entries()) {
+      let y = floor(j),
+        left = 0;
+      for (let x of holes) {
+        slab(left, y, x - 1 - left);
+        shaft(x, y, y + 7);
+        left = x + 1;
+      }
+      slab(left, y, width - left, j === end ? 3 : 1);
+      for (let x = 3 + (j % 3); x < width - 3; x += 9) {
+        if (
+          !(n === 1 && j === 1 && x > 27) &&
+          !holes.some((a) => abs(a - x) < 3) &&
+          !sections[j - 1]?.some((a) => abs(a - x) < 3)
+        ) {
+          ledge(x - 2, y - 3, 4, 0, j % 3 === 1 ? 1 : 0);
+          trail(x - 1, y - 3, 3);
+        }
+      }
+    }
+    const plans = [
+      {
+        nodes: [
+          [41, 0],
+          [4, 3],
+          [43, 5],
+        ],
+        extras: [
+          [2, 2],
+          [49, 3],
+          [3, 6],
+        ],
+        crates: [
+          [49, 1],
+          [2, 5],
+        ],
+        flags: [
+          [30, 2],
+          [24, 4],
+          [23, 6],
+        ],
+        short: [
+          [7, 0],
+          [6, 4],
+        ],
+        rocks: [
+          [22, 0],
+          [35, 1],
+          [11, 2],
+          [27, 3],
+          [34, 4],
+          [15, 5],
+        ],
+        traps: [
+          [16, 1],
+          [23, 2],
+          [38, 3],
+          [9, 4],
+          [28, 5],
+        ],
+      },
+      {
+        nodes: [
+          [31, 7],
+          [4, 4],
+          [30, 1],
+        ],
+        extras: [
+          [3, 7],
+          [37, 4],
+          [3, 0],
+        ],
+        crates: [
+          [37, 6],
+          [2, 2],
+        ],
+        flags: [
+          [19, 6],
+          [17, 4],
+          [10, 1],
+        ],
+        short: [
+          [4, 8],
+          [19, 3],
+        ],
+        rocks: [
+          [23, 8],
+          [22, 7],
+          [12, 6],
+          [24, 5],
+          [18, 4],
+          [21, 3],
+          [11, 2],
+          [27, 1],
+        ],
+        traps: [
+          [9, 7],
+          [23, 6],
+          [15, 5],
+          [29, 4],
+          [7, 3],
+          [22, 2],
+        ],
+      },
+      {
+        nodes: [
+          [51, 1],
+          [5, 4],
+          [50, 6],
+        ],
+        extras: [
+          [53, 0],
+          [2, 3],
+          [3, 7],
+        ],
+        crates: [
+          [52, 4],
+          [4, 6],
+        ],
+        flags: [
+          [33, 2],
+          [31, 4],
+          [29, 7],
+        ],
+        short: [
+          [14, 0],
+          [26, 5],
+        ],
+        rocks: [
+          [20, 0],
+          [30, 1],
+          [38, 2],
+          [23, 3],
+          [17, 4],
+          [37, 5],
+          [26, 6],
+        ],
+        traps: [
+          [40, 0],
+          [12, 1],
+          [16, 2],
+          [33, 3],
+          [38, 4],
+          [19, 5],
+          [35, 6],
+        ],
+      },
+    ][n];
+    const pos = ([x, j]) => point(x, floor(j));
+    devices = plans.nodes.map(pos);
+    errands = plans.extras.map(pos);
+    if (n === 2)
+      devices.push(
+        ...[
+          [38, 1],
+          [11, 4],
+          [39, 6],
+        ].map(pos),
+      );
+    beacons = plans.flags.map(pos);
+    doors = plans.short.map(pos);
+    doors[0].seen = true;
+    for (let [x, j] of plans.rocks) {
+      slab(x, floor(j) - 2, 2, 2);
+      trail(x, floor(j) - 2, 2);
+    }
+    for (let [x, j] of plans.traps) trap(x, floor(j), 1);
+    for (let [x, j] of plans.crates) {
+      if (!D.chests.includes(n + "-" + x)) item(x, floor(j), "secret");
+    }
+    for (let j = 0; j <= end; j++) {
+      const y = floor(j),
+        arena = j === (n === 1 ? 0 : end);
+      for (let x = 10; x < width - (arena ? 14 : 4); x += 14) {
+        if (abs(x - spawn.x / T) < 4 && y === spawn.y / T) continue;
+        if (plans.rocks.some(([a, b]) => j === b && abs(a - x) < 4)) continue;
+        const k = [0, 2, 5, 6, 7, 4][(j + n + x) % 6];
+        mob(k, x, y, x - 3, x + 3);
+      }
+      if (j % 2) item(width - 2, y, "heart");
+    }
+    sign(
+      4,
+      spawn.y / T,
+      [
+        "Mill tunnels • ↓ at chains • Tab for sluices",
+        "Climb ↑ • Seed, leaf, crown",
+        "Moon dials • ↑ to shift the light",
+      ][n],
+    );
+    mob([0, 3, 5][n], width - 6, gate.y / T, width - 12, width - 2);
+    guardian = foes.pop();
+    let life = [10, 16, 20][n];
+    Object.assign(guardian, {
+      boss: true,
+      active: false,
+      hp: life,
+      max: life,
+      h: 50,
+      w: 50,
+    });
+    p = {
+      ...spawn,
+      h: 32,
+      w: 18,
+      v: 0,
+      u: 0,
+      hp: maxHP(),
+      d: 1,
+      ground: land.find(
+        (l) => l.y === spawn.y && l.x < spawn.x && l.x + l.w > spawn.x,
+      ),
+      coyote: 0,
+      buffer: 0,
+      drop: 0,
+      inv: 1,
+      cut: 0,
+      combo: 0,
+      chain: 0,
+      bolt: 0,
+      runes: 0,
+    };
+
+    pip = {
+      x: p.x,
+      y: p.y - 40,
+      aid: 1 + Number(echoes.has(2)) + Number(wear(5)),
+    };
+    drop = null;
+    claim = false;
+    cam = { x: 0, y: clamp(p.y - 166, 0, worldH - H) };
+    silence();
+  }
+  let forest;
+  const deviceName = (i) =>
+    region === 0
+      ? "Sluice " + (i + 1)
+      : region === 1
+        ? ["Seed", "Leaf", "Crown"][i]
+        : i >= 3
+          ? "Dial • shift light"
+          : ["Azure star", "Rose star", "Azure star"][i];
+  const byDevice = () =>
+    devices.findIndex((a) => abs(a.x - p.x) < 29 && abs(a.y - p.y) < 28);
+  function woodAction(i) {
+    const a = devices[i];
+    if (a.on) return tell("Already lit");
+    if (i >= 3) {
+      moon = 1 - moon;
+      playNote(moon ? 523 : 392, 0.3);
+      tell(moon ? "Rose moon" : "Azure moon");
+      return;
+    }
+    if (region === 2 && moon !== i % 2)
+      return tell("Wrong moon • use the nearby dial");
+    if (region === 1 && p.runes !== i)
+      return tell("Wake the " + deviceName(p.runes) + " first");
+    a.on = true;
+    p.runes++;
+    earn(8, 3);
+    playCheckpointSFX();
+    burst(a.x, a.y - 20, cyan, 22);
+    tell(
+      p.runes === 3
+        ? "Passage opened • follow the gold"
+        : deviceName(i) + " • " + p.runes + "/3",
+    );
+  }
+  function woodTick() {
+    errands.forEach((a, i) => {
+      if (
+        !(D.bits[region] & (1 << i)) &&
+        abs(p.x - a.x) < 19 &&
+        abs(p.y - a.y) < 25
+      ) {
+        D.bits[region] |= 1 << i;
+        earn(8, 4);
+        playCollectSFX();
+        tell(side[region][1] + " • " + countJob(region) + "/3");
+        burst(a.x, a.y - 15, gold);
+      }
+    });
+    if (
+      !guardian.active &&
+      p.runes === 3 &&
+      abs(p.y - gate.y) < 25 &&
+      p.ground &&
+      abs(p.x - gate.x) < 248
+    ) {
+      guardian.active = true;
+      foes.push(guardian);
+      shots = [];
+      conversation(
+        region + 6,
+        bosses[region],
+        [
+          "The river feeds my pack. I will not let your boats pass.   •   Vault over the charge and strike from behind.",
+          "Every toll they paid put another iron nail through my roots.   •   Jump the ground waves when the fists fall.",
+          "Ask the raven who entered those names in my book.   •   Keep moving between the twin bolts.",
+        ][region],
+        () => {
+          p.inv = 1;
+          state = "play";
+        },
+        "Fight",
+      );
+    }
+  }
+  function atLocal() {
+    return abs(p.x - 1.35 * T) < 23 && abs(p.y - [9, 65, 9][region] * T) < 20;
+  }
+  function woodProps() {
+    const base = [9, 65, 9][region] * T;
+    sprite(village, [9, 11, 8][region], 1.35 * T, base, 43);
+    text(
+      D.jobs[region] === 2
+        ? "✓"
+        : D.jobs[region] === 1 && D.bits[region] !== 7
+          ? "?"
+          : "!",
+      1.35 * T,
+      base - 48 + Math.sin(clock * 4) * 2,
+      13,
+      gold,
+    );
+    if (region === 0) {
+      for (let [j, x] of [
+        [0, 19],
+        [1, 8],
+        [2, 38],
+        [3, 13],
+        [4, 28],
+        [5, 21],
+      ]) {
+        let y = (9 + 7 * j) * T;
+        if (abs(y - cam.y - 130) > 210) continue;
+        if (j === 0) {
+          sprite(village, 6, x * T, y, 110);
+          sprite(village, 10, x * T - 75 + 10 * Math.sin(clock), y, 27);
+        } else {
+          g.save();
+          g.translate(x * T, y - 58);
+          g.rotate(time * (0.1 + 0.4 * p.runes));
+          for (let i = 0; i < 12; i++) {
+            g.rotate(Math.PI / 6);
+            rect(-3, 0, 7, 50, "#342433");
+            rect(-2, 0, 3, 49, "#92513c");
+            rect(-13, 45, 27, 6, "#cc8655");
+          }
+          gem(0, 0, 10, gold);
+          g.restore();
+        }
+      }
+    } else if (region === 1) {
+      for (let j = 0; j < 9; j++) {
+        const x = (j % 2 === 0 ? 19 : 8) * T,
+          y = (9 + 7 * j) * T;
+        if (abs(y - cam.y - 130) > 220) continue;
+        sprite(village, j % 2 ? 5 : 12, x, y, 86);
+      }
+    }
+
+    devices.forEach(({ x, y, on }, i) => {
+      const col = on
+        ? gold
+        : region === 2 && (i < 3 ? i % 2 : moon)
+          ? "#ff83d2"
+          : cyan;
+      rect(x - 14, y - 7, 28, 7, ink);
+      rect(x - 10, y - 12, 20, 5, "#a77140");
+      g.save();
+      g.translate(x, y - 26);
+      g.rotate(on ? clock * 1.8 : 0);
+      for (let j = 0; j < 8; j++) {
+        g.rotate(Math.PI / 4);
+        rect(-2, 0, 4, 17, "#613852");
+        rect(-4, 12, 8, 5, col);
+      }
+      g.restore();
+      gem(x, y - 26, 9, col);
+      text(on ? "✓" : deviceName(i), x, y - 52, 10, col);
+    });
+    errands.forEach(({ x, y }, i) => {
+      if (!(D.bits[region] & (1 << i))) {
+        let yy = y - 19 + Math.sin(clock * 3) * 3;
+        gem(x, yy, 12, "#e78aff");
+        text(["♨", "●", "✦"][region], x, yy + 4, 11, white);
+      }
+    });
+  }
+  function woodBG() {
+    let h = scapes.height / 3;
+    for (let i = -1; i < 2; i++)
+      g.drawImage(
+        scapes,
+        0,
+        region * h,
+        scapes.width,
+        h,
+        Math.round(i * 828 - ((cam.x * 0.19) % 828)),
+        -Math.round(cam.y * 0.04),
+        828,
+        342,
+      );
+    rect(
+      0,
+      0,
+      W,
+      H,
+      region === 2 ? (moon ? "#82064a70" : "#003e6970") : "#0d112a38",
+    );
+    for (let i = 0; i < 46; i++)
+      rect(
+        (i * 197 + clock * 5) % 480,
+        135 + 120 * Math.sin(i * 93 + clock * 0.35),
+        2,
+        2,
+        i % 2 ? gold : cyan,
+      );
+  }
+  function woodChart(scale) {
+    g.save();
+    g.translate(38, 24);
+    devices.forEach((a, i) =>
+      gem(a.x * scale, a.y * scale - 4, 4, a.on ? gold : i >= 3 ? white : cyan),
+    );
+    errands.forEach((a, i) => {
+      if (!(D.bits[region] & (1 << i)))
+        gem(a.x * scale, a.y * scale - 3, 3, "#ff90e6");
+    });
+    g.restore();
+    text(bosses[region], 267, 49, 14, gold, "left");
+    printLines(missions[region], 267, 72, 188, 10);
+    text("◆ Task   " + p.runes + "/3", 267, 144, 10, cyan, "left");
+    text(
+      "◆ " + side[region][1] + " " + countJob(region) + "/3",
+      267,
+      163,
+      10,
+      "#ff90e6",
+      "left",
+    );
+    text("↑ Interact     ◆ Exit", 267, 185, 10, gold, "left");
+    text("I • Equipment and quests", 267, 207, 10, white, "left");
+    text("TAB / TAP TO RETURN", 240, 254, 10, cyan);
+  }
+  const sites = [
+    [
+      163,
+      110,
+      "Windmill",
+      4,
+      "Pip’s old rival",
+      "I’ll trade you this brass key for a sack of bread. Proper bread, mind you. The last one had a weevil with a family.",
+      "Return all the flour to Runa.",
+      "Take the key. And mind the waterfall. The stag there collects debts.",
+    ],
+    [
+      65,
+      72,
+      "Falls",
+      5,
+      "The keeper of rain",
+      "The brass key fits a lock cut into the cliff. Behind the spray, antlers catch a strip of silver sailcloth.",
+      "Bring the windmill key and restore the oak.",
+      "A scrap of sky silk. The mark on the edge belongs to a ship that went down in the clouds.",
+    ],
+    [
+      379,
+      55,
+      "Sky pier",
+      3,
+      "Brokk • shipwright",
+      "The old mail skiff needs a patch. Get me silk from the falls, then get that owl off the flight path.",
+      "Find sky silk and clear the Warrens.",
+      "She floats! Take the pilot’s star. It earns extra experience. Next mail run’s for the Emberlands.",
+    ],
+  ];
+  let sight = -1;
+  function discovery(i) {
+    const [, , , who, title, body, hint, end] = sites[i];
+    const found = D.sites > i,
+      can = D.sites === i && [D.jobs[0] === 2, D.done >= 2, D.done === 3][i];
+    conversation(
+      who,
+      title,
+      can || found ? end : body + " " + hint,
+      () => {
+        if (can) {
+          D.sites++;
+          if (i === 2) D.bag.push(6);
+          earn(30, 15);
+          flash(
+            [
+              "Brass key • visit the Falls",
+              "Sky silk • visit the Sky pier",
+              "Pilot’s star • I to equip",
+            ][i],
+          );
+        }
+        state = "continent";
+        sight = -1;
+      },
+      can ? ["Trade bread", "Unlock", "Mend the ship"][i] : "Back",
+    );
+  }
+  function discoveries() {
+    for (let i = 0; i < 3; i++) {
+      const [x, y, name] = sites[i],
+        focus = sight === i;
+      gem(
+        x,
+        y + Math.sin(clock * 3 + i) * 2,
+        focus ? 8 : 5,
+        D.sites > i ? cyan : gold,
+      );
+      if (focus) {
+        panel(x - 37, y - 27, 74, 16);
+        text(name, x, y - 15, 10, gold);
+      }
+    }
+    if (D.sites === 3) {
+      const x = 327 + 75 * Math.sin(clock * 0.32),
+        y = 64 + 8 * Math.cos(clock);
+      sprite(village, 1, x, y, 36, Math.cos(clock * 0.32) > 0 ? 1 : -1);
+    }
+  }
+
+  function level(n, woodLevel = -1) {
+    region = woodLevel;
     chamber = null;
     stage = n;
     worldW = n === 3 ? 46 * T : 2400;
@@ -1399,6 +2547,17 @@
       rope(x, y, z);
       ledge(x - 1, y, 2);
     }
+    if (region >= 0)
+      return woodStage(region, {
+        slab,
+        ledge,
+        shaft,
+        mob,
+        sign,
+        item,
+        trap,
+        trail,
+      });
     // Rootfall Hollow. Each cut in the bedrock joins two playable floors.
     if (n === 3) {
       const floor = (x, y, w, h = 2) => slab(x, y, w, h);
@@ -1969,7 +3128,11 @@
       bolt: 0,
       runes: 0,
     };
-    pip = { x: p.x, y: p.y - 40, aid: echoes.has(2) ? 2 : 1 };
+    pip = {
+      x: p.x,
+      y: p.y - 40,
+      aid: 1 + Number(echoes.has(2)) + Number(wear(5)),
+    };
     drop = null;
     claim = false;
     mob(
@@ -2038,10 +3201,15 @@
     playNote(e.hp > 0 ? 160 : 480, 0.1, "triangle");
     if (e.hp <= 0) {
       stars += 5;
+      earn(e.boss ? 40 : 7, e.boss ? 18 : 3);
       burst(e.x, e.y - 14, cyan, 18);
       if (e.boss) {
         drop = { ...gate };
-        tell(gifts[stage] + " awaits at the arch");
+        tell(
+          region >= 0
+            ? "Key at the arch"
+            : gifts[stage] + " awaits at the arch",
+        );
       }
     }
   }
@@ -2141,7 +3309,11 @@
     if (dx && !p.cut) p.d = dx;
     if (!p.rope) {
       let accel = (p.ground ? 1500 : 980) * dt;
-      p.v += clamp(dx * 161 - p.v, -accel, accel);
+      p.v += clamp(
+        dx * 161 * (1 + 0.04 * D.stats[1] + 0.12 * Number(wear(3))) - p.v,
+        -accel,
+        accel,
+      );
       if (
         p.buffer &&
         held("down") &&
@@ -2249,6 +3421,7 @@
     }
     if (held("shot") && !p.bolt) {
       p.bolt = echoes.has(3) ? 0.245 : hasRelic(0) ? 0.34 : 0.52;
+      p.bolt *= 1 - 0.06 * D.stats[2];
       fire(p.x, p.y - 17, dy ? 0 : p.d * 335, dy * 335);
       sweep(1400, 240, 0.26, 0.22);
     }
@@ -2343,9 +3516,16 @@
         if (a.k === "secret") {
           secret = true;
           stars += 25;
-          tell("Hidden crown!   +25");
+          if (region >= 0) {
+            D.chests.push(region + "-" + a.x / T);
+            earn(20, 25);
+            tell("Treasury • 25 coins and 20 XP");
+          } else tell("Hidden crown!   +25");
         }
-        if (a.k === "star") stars++;
+        if (a.k === "star") {
+          stars++;
+          if (!chamber) earn(1, 1);
+        }
       }
   }
   function combat(dt) {
@@ -2475,7 +3655,14 @@
         p.hit.add(e);
         damage(
           e,
-          p.combo === 2 ? 2 + Number(pair(1)) + Number(echoes.has(1)) : 1,
+          Number(wear(0)) +
+            (p.combo === 2
+              ? 2 +
+                Number(pair(1)) +
+                Number(echoes.has(1)) +
+                D.stats[0] +
+                3 * Number(wear(4))
+              : 1),
         );
       }
       if (e.hp > 0 && e.hurt <= 0 && vertical && dist < e.w * 0.39 + 6) hurt();
@@ -2510,7 +3697,7 @@
             s.y >= e.y - e.h - 3 &&
             s.y < e.y + 3
           ) {
-            damage(e, 1);
+            damage(e, 1 + Number(wear(2)));
             s.life = 0;
             break;
           }
@@ -2883,7 +4070,7 @@
     text("H • JOURNAL", 218, 19, 10, cyan);
     text("V • REPLAY STORY", 79, 19, 10, gold);
     panel(280, 6, 88, 19);
-    text("Letters " + echoes.size + "/4", 324, 19, 10, gold);
+    text("F • FERRY", 324, 19, 10, gold);
     panel(376, 6, 99, 19);
     text(overview ? "TAB • CLOSE" : "TAB • WORLD", 425, 19, 10);
     const [speaker, line] = (resolved(stage) ? after : chapters)[stage];
@@ -2911,7 +4098,7 @@
           ? cacheCount === 8
             ? "Eight lost heirlooms returned. The bells ring for Alice."
             : rumour()
-          : "◀ ▶ TRAVEL    X • TALK    ENTER / TAP • EXPLORE",
+          : "◀ ▶ TRAVEL    X • TALK   ENTER • EXPLORE    F • WHISPERWOOD",
         59,
         256,
         9,
@@ -2951,7 +4138,13 @@
     const dense = stage === 3,
       x = dense ? 38 : (W - worldW * scale) / 2,
       y = 24;
-    text(names[stage].toUpperCase(), 240, 17, 12, gold);
+    text(
+      (region >= 0 ? towns[region] : names[stage]).toUpperCase(),
+      240,
+      17,
+      12,
+      gold,
+    );
     g.save();
     g.translate(x, y);
     for (let l of land) {
@@ -2984,6 +4177,10 @@
     gem(gate.x * scale, gate.y * scale - 3, 5, gold);
     gem(p.x * scale, p.y * scale - 4, 5 + Math.sin(clock * 6), white);
     g.restore();
+    if (region >= 0) {
+      woodChart(scale);
+      return;
+    }
     if (dense) {
       for (let [i, label] of [
         "Pine ridge",
@@ -3031,6 +4228,7 @@
     const prior = state;
     progressVoice(dt);
     if (prior !== state) return;
+    if (woodKeys(ok)) return;
     if (state === "letter") {
       if (ok || hit("pause")) {
         const first = chamber.first;
@@ -3102,7 +4300,7 @@
     }
     if (state === "dead" || state === "win") {
       if (ok) {
-        if (state === "dead") level(stage);
+        if (state === "dead") level(stage, region);
         else {
           overworld();
           talk();
@@ -3115,8 +4313,8 @@
       return;
     }
     if (state === "pause") {
-      if (hit("restart")) level(stage);
-      else if (hit("up")) overworld();
+      if (hit("restart")) level(stage, region);
+      else if (hit("up")) region >= 0 ? continent() : overworld();
       else if (ok) state = "play";
       return;
     }
@@ -3132,7 +4330,15 @@
         chamber.restore();
         return;
       }
-      if (!chamber && atVault()) {
+      if (region >= 0 && atLocal()) {
+        job(region, true);
+        return;
+      }
+      if (region >= 0 && byDevice() >= 0) {
+        woodAction(byDevice());
+        return;
+      }
+      if (region < 0 && !chamber && atVault()) {
         enterVault();
         return;
       }
@@ -3141,10 +4347,11 @@
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    if (chamber) vaultTick(dt);
+    if (region >= 0) woodTick();
+    else if (chamber) vaultTick(dt);
     else meet();
     if (state !== "play") return;
-    if (!chamber && stage === 3 && p.y > 12 * T) once(5);
+    if (region < 0 && !chamber && stage === 3 && p.y > 12 * T) once(5);
 
     if (
       !speech &&
@@ -3171,6 +4378,10 @@
       abs(p.y - gate.y) < 42 &&
       unlocked()
     ) {
+      if (region >= 0) {
+        finishWood();
+        return;
+      }
       if (stage === 3) {
         hollowDone = true;
         try {
@@ -3315,7 +4526,9 @@
   function platform(l) {
     let { x, y, w, h } = l,
       [a, b, c, d, rock, shade, edge] =
-        palettes[stage === 3 ? (y > 32 * T ? 2 : 0) : stage];
+        palettes[
+          region >= 0 ? region : stage === 3 ? (y > 32 * T ? 2 : 0) : stage
+        ];
     if (
       y + h < cam.y - 10 ||
       x > cam.x + 490 ||
@@ -3327,11 +4540,17 @@
       const top = Math.min(y, y + (l.slope || 0)),
         bottom = y + h;
       const colors =
-        y < 12 * T
-          ? ["#28182a", "#523034", "#764136", "#a76040"]
-          : y < 32 * T
-            ? ["#130e26", "#312039", "#493054", "#6b4771"]
-            : ["#0b1630", "#132f53", "#1b4873", "#346397"];
+        region >= 0
+          ? [
+              ["#1c1425", "#613b34", "#976144", "#c48551"],
+              ["#160f24", "#472238", "#703740", "#ac6053"],
+              ["#131331", "#34225c", "#5b3892", "#9b6fd0"],
+            ][region]
+          : y < 12 * T
+            ? ["#28182a", "#523034", "#764136", "#a76040"]
+            : y < 32 * T
+              ? ["#130e26", "#312039", "#493054", "#6b4771"]
+              : ["#0b1630", "#132f53", "#1b4873", "#346397"];
       g.save();
       g.beginPath();
       g.moveTo(x, y);
@@ -3343,6 +4562,7 @@
       rect(x, top, w, bottom - top, colors[0]);
       for (let row = 0; row < bottom - top; row += 12) {
         for (let i = -((row / 12) % 2) * 8; i < w; i += 16) {
+          if (x + i < cam.x - 18 || x + i > cam.x + W) continue;
           let xx = x + i,
             yy = top + row,
             k = ((xx + 13) * 31 + yy * 7) % 11;
@@ -3380,6 +4600,7 @@
       }
       g.restore();
       for (let i = 0; i < w; i += 2) {
+        if (x + i < cam.x - 4 || x + i > cam.x + W + 4) continue;
         let t = surface(l, x + i),
           v = ((x + i) * 27) % 13;
         rect(x + i, t, 2, 10 + (v % 5), d);
@@ -3592,7 +4813,8 @@
     g.restore();
   }
   function scene() {
-    if (chamber) {
+    if (region >= 0) woodBG();
+    else if (chamber) {
       g.drawImage(
         [sky, hall, ice, wood][stage],
         -round(cam.x * 0.2),
@@ -3738,7 +4960,8 @@
       if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
     }
     arch(gate.x, gate.y, unlocked());
-    if (chamber) vaultDraw();
+    if (region >= 0) woodProps();
+    else if (chamber) vaultDraw();
     else {
       arch(33, threshold(), ready(stage));
       gem(33, threshold() - 54, 6, echoes.has(stage) ? gold : "#ef91ff");
@@ -3804,8 +5027,14 @@
         if (e.k >= 2 && e.wind <= 0 && e.rush <= 0) f %= 2;
         if (e.hurt > 0) g.filter = "brightness(220%)";
         sprite(
-          e.k < 4 ? beasts : wild,
-          (e.k % 4) * 4 + f,
+          region >= 0 ? forest : e.k < 4 ? beasts : wild,
+          (region >= 0
+            ? e.boss
+              ? region
+              : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
+            : e.k % 4) *
+            4 +
+            f,
           e.x,
           e.y,
           e.boss
@@ -3879,7 +5108,10 @@
     }
     g.restore();
     panel(7, 7, 97, 20);
-    for (let i = 0; i < maxHP(); i++) heart(20 + i * 14, 17, p.hp > i);
+    if (maxHP() > 6) {
+      heart(20, 17, true);
+      text(p.hp + " / " + maxHP(), 63, 21, 11);
+    } else for (let i = 0; i < maxHP(); i++) heart(20 + i * 14, 17, p.hp > i);
     panel(346, 7, 127, 20);
     gem(359, 17, 6);
     text(String(stars).padStart(3, "0"), 381, 21, 11);
@@ -3891,10 +5123,12 @@
       text("H • JOURNAL", 155, 19, 9, cyan);
       panel(209, 7, 62, 18);
       text("TAB • MAP", 240, 19, 9, gold);
+      panel(276, 7, 65, 18);
+      text("I • Lv " + D.level + (D.points ? "+" : ""), 308, 19, 9, cyan);
     }
     if (boss) {
       panel(159, 7, 162, 20);
-      text(guardians[stage], 199, 20, 9);
+      text(region >= 0 ? bosses[region] : guardians[stage], 199, 20, 9);
       rect(239, 14, 72, 6, ink);
       rect(239, 14, (72 * boss.hp) / boss.max, 6, cyan);
     }
@@ -3932,9 +5166,11 @@
             ? "Collect " + gifts[stage]
             : "Defeat " + guardians[stage];
     let target =
-      loot
-        .filter((a) => !a.got && a.k === "rune")
-        .sort((a, b) => abs(a.x - p.x) - abs(b.x - p.x))[0] || gate;
+      region >= 0
+        ? devices.slice(0, 3).find((a) => !a.on) || gate
+        : loot
+            .filter((a) => !a.got && a.k === "rune")
+            .sort((a, b) => abs(a.x - p.x) - abs(b.x - p.x))[0] || gate;
     let tx = target.x - cam.x,
       ty = target.y - cam.y;
     if (tx < 8 || tx > 472 || ty < 8 || ty > 262) {
@@ -3942,7 +5178,20 @@
         y = clamp(ty, 40, 230);
       gem(x, y, 6, target === gate ? gold : cyan);
     }
-    if (atVault()) {
+    if (region >= 0) {
+      let i = byDevice();
+      if (atLocal()) hint = "↑ Talk • " + locals[region];
+      else if (i >= 0)
+        hint = "↑ " + deviceName(i) + (devices[i].on ? " • lit" : "");
+      else if (abs(p.x - gate.x) < 75 && abs(p.y - gate.y) < 60 && !unlocked())
+        hint =
+          p.runes < 3
+            ? "Find all three markers • Tab"
+            : drop
+              ? "Collect the key"
+              : "Defeat " + bosses[region];
+      else if (abs(p.x - gate.x) < 75 && abs(p.y - gate.y) >= 60) hint = "";
+    } else if (atVault()) {
       hint = ready(stage)
         ? "↑ " +
           vaults[stage][0] +
@@ -3956,7 +5205,10 @@
         .replace("C • throw star", "STAR • throw")
         .replace("↓ + X", "↓ + CUT");
     if (notice > 0 || hint || time < 1.7) {
-      let s = notice > 0 ? message : hint || names[stage],
+      let s =
+          notice > 0
+            ? message
+            : hint || (region >= 0 ? towns[region] : names[stage]),
         w = s.length * 6.1 + 20;
       panel(240 - w / 2, 237, w, 21);
       text(s, 240, 251, 10);
@@ -3966,6 +5218,18 @@
     document
       .querySelector("nav")
       .classList.toggle("active", state === "play" || state === "pause");
+    if (state === "chat") {
+      paintChat();
+      return;
+    }
+    if (state === "sheet") {
+      drawSheet();
+      return;
+    }
+    if (state === "continent") {
+      drawContinent();
+      return;
+    }
     if (state === "letter") {
       rect(0, 0, W, H, ink);
       panel(13, 10, 454, 250);
@@ -4004,7 +5268,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("THE WAY HOME  •  R6", 149, 160, 12);
+      text("THE LIVING CONTINENT • R7A", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",
@@ -4027,6 +5291,10 @@
     scene();
     if (state === "play") {
       voiceCaption();
+      if (clock < toastEnd) {
+        panel(105, 206, 270, 21);
+        text(toast, 240, 220, 10, gold);
+      }
       return;
     }
     rect(0, 0, W, H, "#101330aa");
@@ -4114,6 +5382,10 @@
       "art/portrait.png",
       "art/village.png",
       "art/cast.png",
+      "art/continent.webp",
+      "art/whisper.webp",
+      "art/locals.webp",
+      "art/forest.webp",
     ].map((src) => {
       const img = new Image();
       img.src = src;
@@ -4133,6 +5405,10 @@
         portrait,
         village,
         faces,
+        atlas,
+        scapes,
+        folk,
+        forest,
       ] = images;
       requestAnimationFrame(loop);
     })

@@ -148,6 +148,52 @@ hop(15);hop(21);strike();assert.equal(chamber.step,3);hop(15);strike();finishRoo
 startRoom(2);hop(8);strike();strike();walkTo(12);hop(18);strike();finishRoom();
 assert.equal(echoes.size,4);level(3);assert.equal(pip.aid,2);
 console.log("All four letters, trial resets, gates, return and final rescue bonus OK");
+cleared=0;hollowDone=false;echoes.clear();recovered.clear();stage=3;overworld();
+input("ferry");assert.equal(state,"chat");input("ok");input();assert.equal(state,"continent");
+function walkWood(x){
+ for(let i=0;i<1550;i++){
+  const dx=x*T-p.x;
+  if(abs(dx)<2&&p.ground&&abs(p.v)<3)return;
+  const dir=dx>0?1:-1;
+  const obstacle=land.some(l=>l.solid&&l.y<p.y-5&&l.y+l.h>p.y-1&&dir*(dir>0?l.x-p.x:l.x+l.w-p.x)>0&&dir*(dir>0?l.x-p.x:l.x+l.w-p.x)<51);
+  const hurtZone=spikes.some(s=>abs(s.y-p.y)<10&&dir*(s.x+s.w/2-p.x)>0&&dir*(s.x+s.w/2-p.x)<56);
+  tick(...(abs(dx)>1.3?[dir===1?'right':'left']:[]),...(p.ground&&(obstacle||hurtZone)?['vault']:[]));
+  if(state!=='play')return
+ }
+ throw Error([region,"stuck towards",x,p.x/T,p.y/T,state].join(" "))
+}
+function chain(x,y){
+ walkWood(x);const k=p.y>y*T?"up":"down";
+ for(let i=0;i<300&&abs(p.y-y*T)>1;i++)tick(k);
+ tick();assert(abs(p.y-y*T)<2,[region,"chain",x,y,p.x/T,p.y/T,state].join(" "))
+}
+function useAt(x){walkWood(x);if(byDevice()<0&&p.ground?.one){input("down","jump");for(let i=0;i<60;i++)input()}input();input("up");input()}
+for(let n=0;n<3;n++){
+ selectPort(n);job(n);input("ok");input();visit();input("ok");input();
+ assert.equal(region,n);assert.equal(D.jobs[n],1);
+ if(!combatEnabled){foes=[];spikes=[]}
+ for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+n+" "+r.x/T);
+ if(n===0){useAt(41);chain(34,16);chain(6,23);walkWood(2);chain(17,30);useAt(4);walkWood(49);chain(32,37);chain(45,44);useAt(43);chain(7,51);walkWood(3)}
+ if(n===1){chain(33,58);useAt(31);walkWood(3);chain(5,51);chain(17,44);chain(23,37);walkWood(37);useAt(4);chain(12,30);chain(27,23);chain(34,16);useAt(30);chain(24,9);walkWood(3)}
+ if(n===2){walkWood(53);chain(48,16);useAt(51);chain(17,23);chain(6,30);walkWood(2);chain(14,37);useAt(5);assert.equal(p.runes,1);useAt(11);useAt(5);chain(22,44);chain(31,51);useAt(39);useAt(50);chain(17,58);walkWood(3)}
+ assert.equal(p.runes,3);assert.equal(D.bits[n],7);
+ walkWood(gate.x/T-4);assert.equal(state,"chat");input("ok");input();
+ for(let i=0;i<1900&&guardian.hp>0;i++){
+ let dx=guardian.x-p.x;tick(...(dx*p.d<0?[dx>0?"right":"left"]:[]),...(guardian.k===3&&guardian.rush>0?["jump"]:[]))}
+ assert(guardian.hp<=0&&state==="play","boss "+n+" "+state+" "+guardian.hp);
+ walkWood(gate.x/T);assert.equal(state,"chat");input("ok");input();assert.equal(state,"continent");assert.equal(D.done,n+1);
+ job(n);input("ok");input();assert(D.bag.includes(n));
+ console.log(towns[n],"route, side quest, boss and hand-in OK")
+}
+sheet(true);sheetAction();assert(D.bag.includes(3));let balance=D.coin;sheetAction();assert.equal(D.coin,balance);
+tab=1;row=0;sheetAction();assert(wear(0));tab=0;row=3;sheetAction();assert.equal(maxHP(),6);
+console.log("Shop, inventory, XP and attribute allocation OK")
+input("pack");input();
+for(let i=0;i<3;i++){
+ discovery(i);input("ok");input();assert.equal(D.sites,i+1);
+ const coins=D.coin;discovery(i);input("ok");input();assert.equal(D.coin,coins)
+}
+assert(D.bag.includes(6));console.log("Overworld trade chain and single payout OK");
 })();`,
   ctx,
 );
