@@ -246,7 +246,8 @@
         recovered.add(i);
   } catch {}
   const pair = (n) => recovered.has(2 * n) && recovered.has(2 * n + 1);
-  const maxHP = () => (pair(0) ? 6 : 5) + D.stats[3] + 2 * Number(wear(1));
+  const maxHP = () =>
+    (pair(0) ? 6 : 5) + D.stats[3] + 2 * Number(wear(1)) + lifeBonus();
   const keyOf = (n, i) => 20 + n * 10 + i;
   const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
   const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
@@ -326,6 +327,7 @@
     }
     silence();
     const original = [
+      battle,
       stars,
       doors,
       beacons,
@@ -352,6 +354,7 @@
       first: !echoes.has(stage),
       restore() {
         [
+          battle,
           stars,
           doors,
           beacons,
@@ -374,6 +377,8 @@
           pip,
           time,
         ] = original;
+        p.hp = Math.min(maxHP(), p.hp);
+        battle.mana = Math.min(spiritMax(), battle.mana);
         p.inv = 1;
         p.v = 0;
         chamber = null;
@@ -384,6 +389,7 @@
       step: 0,
       solved: false,
     };
+    newBattle();
     doors = [];
     beacons = [];
     rooms = [];
@@ -1015,7 +1021,7 @@
   }
   function voiceCaption() {
     if (!speech) return;
-    const y = p.y - cam.y < 133 ? 178 : 32;
+    const y = p.y - cam.y < 133 ? 167 : 54;
     panel(72, y, 336, 55);
     if (speech.role >= 0) actor(speech.role, 77, y + 4, 47);
     else face(77, y + 4, 47, speech.id);
@@ -1149,6 +1155,13 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyK: "skills",
+    KeyQ: "guard",
+    KeyE: "dash",
+    KeyR: "restart",
+    Backspace: "refund",
+    BracketLeft: "prev",
+    BracketRight: "next",
     KeyF: "ferry",
     KeyB: "smith",
     KeyI: "pack",
@@ -1171,7 +1184,6 @@
     Escape: "pause",
     KeyP: "pause",
     KeyM: "sound",
-    KeyR: "restart",
   };
   function press(k) {
     if (!audioCtx && window.AudioContext) initAudio();
@@ -1183,10 +1195,13 @@
     let k = binding[e.code];
     if (k) {
       e.preventDefault();
-      if (!e.repeat) press(k);
+      if (!e.repeat) press(k === "restart" && state === "play" ? "sigil" : k);
     }
   };
-  onkeyup = (e) => down.delete(binding[e.code]);
+  onkeyup = (e) => {
+    down.delete(binding[e.code]);
+    if (e.code === "KeyR") down.delete("sigil");
+  };
   function blurGame() {
     if (state === "play") state = "pause";
     tap.clear();
@@ -1196,6 +1211,9 @@
       .forEach((b) => b.classList.remove("held"));
   }
   window.addEventListener("blur", blurGame);
+  window.addEventListener("pointerup", () => {
+    if (!muted && audioCtx?.state === "suspended") audioCtx.resume();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       blurGame();
@@ -1211,6 +1229,9 @@
     ["jump", "JUMP", -1, 1],
     ["vault", "LEAP", -2, 2],
     ["shot", "STAR", -3, 1],
+    ["guard", "Q", -4, 0],
+    ["dash", "E", -3, 0],
+    ["sigil", "R", -1, 0],
     ["pause", "II", -1, -1],
     ["chart", "MAP", -2, -1],
     ["sound", "SND", -3, -1],
@@ -1241,6 +1262,7 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (skillTap(x, y)) return;
     if (woodTap(x, y)) return;
     if (state === "book") {
       if (x < 195) browse(-1);
@@ -1381,6 +1403,10 @@
     "+1 heart",
   ];
   let heroData = {
+    skills: [],
+    stash: [],
+    weapon: 0,
+    armour: 8,
     level: 1,
     xp: 0,
     coin: 0,
@@ -1402,6 +1428,746 @@
   const D = heroData,
     wear = (i) => D.wear === i,
     needed = () => 35 + D.level * 15;
+  // Skill points are derived from level, including levels earned before R7B.
+  let icons,
+    armourFaces,
+    branch = 0,
+    node = 0,
+    focusGear = 0,
+    returnMenu = "map",
+    battle;
+  const trees = ["Shieldmaiden", "Stormwing", "Runekeeper"],
+    hues = ["#ffcc65", "#60eaff", "#e6a0ff"];
+  const talents = [
+    [
+      "Shieldwall",
+      "Q • Guard for 1.2s. Time the first 0.3s to parry and counter nearby foes.",
+    ],
+    ["Iron Root", "Guard lasts 0.7s longer. A strong defence against a rush."],
+    [
+      "Riposte",
+      "Parry window widens to 0.52s. Counterstrikes deal 2 more damage.",
+    ],
+    ["Hearth", "Your first block per guard restores 1 heart."],
+    ["Mirror Steel", "Guard reflects enemy shots back across the battlefield."],
+    ["Last Stand", "Survive one lethal hit per stage with 2 hearts."],
+    [
+      "Valkyrie’s Oath",
+      "Perfect parries unleash a second, wider shockwave and restore 30 spirit.",
+    ],
+    [
+      "Gale Step",
+      "E • Dash through enemies and deal 2 damage. Use in the air to cross gaps.",
+    ],
+    ["Tailwind", "Dash lasts longer and carries you farther."],
+    ["Storm Edge", "Dash hits deal 2 additional damage."],
+    ["Updraft", "Dashing in midair restores your Echo Feather jump."],
+    ["Forked Sky", "Your dash arcs lightning into the nearest enemy ahead."],
+    ["Second Wind", "Reduces dash cooldown from 2.2s to 1.2s."],
+    [
+      "Thunderhead",
+      "End each dash with a lightning blast that hits nearby enemies.",
+    ],
+    [
+      "Ember Sigil",
+      "R • Lay a burning rune at your feet. It pulses for 3 seconds.",
+    ],
+    [
+      "Deep Well",
+      "Gain 40 maximum spirit and regenerate 4 extra spirit per second.",
+    ],
+    ["Wildfire", "Rune pulses reach 50% farther."],
+    ["Blood Ink", "Every killing blow restores 12 spirit."],
+    ["Searing Script", "Rune pulses deal one additional damage."],
+    ["Quiet Mind", "All three combat abilities cost 30% less spirit."],
+    [
+      "Raven Pact",
+      "Pip sends a seeking bolt at a nearby enemy with each rune pulse.",
+    ],
+  ];
+  const parents = [[], [0], [0], [1], [2], [3], [4]];
+  const learned = (i) => D.skills.includes(i);
+  const freeSkills = () => Math.max(0, D.level + 2 - D.skills.length);
+  const canLearn = (i) => parents[i % 7].every((v) => learned(i - (i % 7) + v));
+  const skillXY = [
+    [115, 74],
+    [67, 113],
+    [163, 113],
+    [67, 152],
+    [163, 152],
+    [67, 191],
+    [163, 191],
+  ];
+  const arsenal = [
+    ["Fjord blade", "Balanced three-hit combo.", 0],
+    ["Boar spear", "Long thrust. Reach enemies from 72 pixels away.", 40],
+    ["Hewer", "Slow, heavy swing. +1 damage and hits behind you.", 55],
+    ["Yew bow", "X fires fast arrows. Close strikes still open caches.", 65],
+    [
+      "Hrimfang",
+      "Freezes common foes into stepping stones. +1 melee damage.",
+      "Crown of Winter",
+    ],
+    ["Skybreaker", "Long spear. Hits arc to a second enemy.", "The Hollow Oak"],
+    [
+      "Ash Eater",
+      "Heavy axe. Finishers ignite the ground.",
+      "The Hanging Forge",
+    ],
+    ["Boughsong", "Three spectral arrows with every shot.", "Moonlit Warrens"],
+    ["Wayfarer", "Light leather. No bonuses.", 0],
+    ["Harbour mail", "+2 maximum hearts.", 45],
+    ["Pine scout", "+10% running speed.", 50],
+    ["Seer’s robes", "+6 spirit per second.", 60],
+    ["Sun Guard", "+3 hearts. Melee hits return 4 spirit.", "Mossbell Village"],
+    [
+      "Rimeplate",
+      "+2 hearts. Hitting Alice freezes nearby common enemies.",
+      "All eight heirlooms",
+    ],
+    [
+      "Starweave",
+      "+30 spirit. Abilities recharge 25% faster.",
+      "All four letters",
+    ],
+  ];
+  const goods = [...arsenal, ...kit],
+    shopList = [18, 19, 20, 1, 2, 3, 9, 10, 11];
+  const legends = [4, 5, 6, 7, 12, 13, 14];
+  function owned(i) {
+    if (i >= 15) return D.bag.includes(i - 15);
+    if (legends.includes(i))
+      return {
+        4: cleared >= 3,
+        5: D.done >= 2,
+        6: cleared >= 2,
+        7: D.done >= 3,
+        12: D.done >= 1,
+        13: recovered.size === 8,
+        14: echoes.size === 4,
+      }[i];
+    return i === 0 || i === 8 || D.stash.includes(i);
+  }
+  const equipped = (i) =>
+    i < 8 ? D.weapon === i : i < 15 ? D.armour === i : wear(i - 15);
+  const slot = (i) => (i < 8 ? "Weapon" : i < 15 ? "Armour" : "Accessory");
+  const weaponType = () => [0, 1, 2, 3, 0, 1, 2, 3][D.weapon];
+  const lifeBonus = () => ({ 9: 2, 12: 3, 13: 2 })[D.armour] || 0;
+  const spiritMax = () =>
+    100 + 40 * Number(learned(15)) + 30 * Number(D.armour === 14);
+  function newBattle() {
+    battle = {
+      mana: spiritMax(),
+      cd: [0, 0, 0],
+      guard: 0,
+      perfect: 0,
+      blocked: false,
+      last: false,
+      dash: 0,
+      dir: 1,
+      targets: new Set(),
+      circles: [],
+      arcs: [],
+      plates: [],
+      lastFire: 0,
+    };
+  }
+  function equipItem(i) {
+    if (!owned(i)) return flash("Find this item first");
+    if (i < 8) D.weapon = i;
+    else if (i < 15) D.armour = i;
+    else D.wear = equipped(i) ? -1 : i - 15;
+    if (screenFrom === "play") {
+      p.hp = Math.min(maxHP(), p.hp);
+      battle.mana = Math.min(battle.mana, spiritMax());
+    }
+    saveRPG();
+    playCollectSFX();
+    flash(equipped(i) ? "Equipped • " + goods[i][0] : "Accessory removed");
+  }
+  function skillScreen() {
+    returnMenu = state;
+    state = "skills";
+    toastEnd = 0;
+    silence();
+  }
+  function learn() {
+    const i = branch * 7 + node;
+    if (learned(i)) return flash("Already learned");
+    if (!canLearn(i))
+      return flash(
+        "Learn " + talents[branch * 7 + parents[node][0]][0] + " first",
+      );
+    if (!freeSkills()) return flash("Level up to earn another point");
+    D.skills.push(i);
+    saveRPG();
+    playCheckpointSFX();
+    flash(talents[i][0] + " learned");
+  }
+  function respec() {
+    if (
+      returnMenu === "play" ||
+      (returnMenu === "sheet" && screenFrom === "play")
+    )
+      return flash("Reset on either world map");
+    D.skills = [];
+    saveRPG();
+    flash("All skill points returned");
+  }
+  function icon(i, x, y, w) {
+    const a = icons.width / 5,
+      b = icons.height / 5;
+    g.drawImage(icons, (i % 5) * a, Math.floor(i / 5) * b, a, b, x, y, w, w);
+  }
+  function outfit(i, x, y, w) {
+    let a = armourFaces.width / 3,
+      b = armourFaces.height / 3;
+    g.drawImage(
+      armourFaces,
+      (i % 3) * a,
+      Math.floor(i / 3) * b,
+      a,
+      b,
+      x,
+      y,
+      w,
+      w,
+    );
+  }
+  function wire(x, y, a, b, c, w = 1) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(a, b);
+    g.stroke();
+  }
+  function paintSkills() {
+    rect(0, 0, W, H, ink);
+    panel(5, 5, 470, 260);
+    trees.forEach((name, i) => {
+      if (branch === i) rect(12 + i * 153, 11, 150, 29, "#473653");
+      icon(22 + i, 15 + i * 153, 12, 26);
+      text(name, 97 + i * 153, 30, 12, hues[i]);
+    });
+    const c = hues[branch],
+      k = branch * 7 + node;
+    for (let [j, [x, y]] of skillXY.entries()) {
+      for (let prev of parents[j])
+        wire(
+          x,
+          y,
+          ...skillXY[prev],
+          learned(branch * 7 + j) ? c : "#605571",
+          3,
+        );
+    }
+    for (let [j, [x, y]] of skillXY.entries()) {
+      const id = branch * 7 + j,
+        filled = learned(id);
+      if (node === j) rect(x - 19, y - 18, 38, 36, c);
+      rect(x - 16, y - 15, 32, 30, filled ? "#583347" : "#202241");
+      icon(
+        j === 0
+          ? 22 + branch
+          : [
+              [9, 0, 16, 13, 12, 15],
+              [18, 1, 23, 5, 7, 6],
+              [17, 6, 4, 11, 14, 20],
+            ][branch][j - 1],
+        x - 12,
+        y - 12,
+        24,
+      );
+      if (filled) text("✓", x + 12, y + 12, 11, cyan);
+      else if (!canLearn(id)) rect(x - 16, y - 15, 32, 30, "#0d0d2266");
+    }
+    wire(222, 50, 222, 213, "#655478");
+    text("SKILL POINTS   " + freeSkills(), 239, 66, 11, gold, "left");
+    text(talents[k][0], 239, 91, 17, c, "left", "Georgia");
+    printLines(talents[k][1], 239, 112, 215, 10);
+    text(
+      learned(k)
+        ? "LEARNED"
+        : canLearn(k)
+          ? "ENTER • Learn for 1 point"
+          : "Needs " + talents[branch * 7 + parents[node][0]][0],
+      239,
+      181,
+      10,
+      gold,
+      "left",
+    );
+    text(
+      ["Q • Guard", "E • Dash", "R • Rune"][branch] +
+        "    " +
+        cost(branch) +
+        " spirit",
+      239,
+      201,
+      10,
+      c,
+      "left",
+    );
+    text(
+      clock < toastEnd
+        ? toast
+        : "◀ ▶ Path    ↑ ↓ Skill    Enter or tap twice to learn",
+      240,
+      229,
+      10,
+    );
+    text("Backspace • Reset", 108, 251, 10, gold);
+    text("K / Esc • Return", 366, 251, 10, cyan);
+  }
+  function inventory() {
+    const i = focusGear,
+      entry = goods[i],
+      legend = legends.includes(i);
+    outfit(D.armour - 8, 17, 51, 104);
+    text("ALICE   Lv " + D.level, 69, 170, 11, gold);
+    [D.weapon, D.armour, D.wear < 0 ? -1 : D.wear + 15].forEach((v, j) => {
+      rect(17 + j * 36, 179, 32, 32, "#4b4360");
+      if (v >= 0) icon(v, 18 + j * 36, 180, 30);
+    });
+    for (let n = 0; n < 22; n++) {
+      let x = 133 + (n % 6) * 36,
+        y = 50 + Math.floor(n / 6) * 36;
+      rect(
+        x,
+        y,
+        34,
+        34,
+        n === i
+          ? white
+          : equipped(n)
+            ? cyan
+            : legends.includes(n)
+              ? gold
+              : "#564365",
+      );
+      rect(x + 2, y + 2, 30, 30, ink);
+      icon(n, x + 2, y + 2, 30);
+      if (!owned(n)) rect(x + 2, y + 2, 30, 30, "#0a0d2675");
+      if (equipped(n)) text("✓", x + 27, y + 30, 11, cyan);
+    }
+    icon(i, 366, 49, 72);
+    text(slot(i).toUpperCase(), 402, 136, 10, cyan);
+    text(
+      legend ? "LEGENDARY" : owned(i) ? "OWNED" : "LOCKED",
+      402,
+      152,
+      10,
+      legend ? gold : white,
+    );
+    text(
+      equipped(i) ? "EQUIPPED" : owned(i) ? "ENTER • USE" : "",
+      402,
+      172,
+      10,
+      gold,
+    );
+    text(entry[0], 134, 201, 13, legend ? gold : white, "left");
+    const where =
+      i >= 15
+        ? ["Runa", "Elder Alder", "Siv", "Smith", "Smith", "Smith", "Sky pier"][
+            i - 15
+          ]
+        : legend
+          ? entry[2]
+          : "Smith • " + entry[2] + " g";
+    text(
+      owned(i) ? entry[1] : "Find at " + where + " • " + entry[1],
+      240,
+      224,
+      9,
+      white,
+    );
+    text(
+      clock < toastEnd
+        ? toast
+        : "Arrows • Inspect   Enter • Equip   Tab • Page   I • Close",
+      240,
+      247,
+      10,
+      cyan,
+    );
+  }
+  function gearMove(h, v) {
+    focusGear = (focusGear + h + v * 6 + 22) % 22;
+    toastEnd = 0;
+  }
+  function combatMenus(ok, h, v) {
+    if (state === "skills") {
+      if (hit("pause") || hit("skills")) state = returnMenu;
+      else if (hit("refund")) respec();
+      else if (h) {
+        branch = (branch + h + 3) % 3;
+        node = 0;
+        toastEnd = 0;
+      } else if (v) {
+        node = (node + v + 7) % 7;
+        toastEnd = 0;
+      } else if (ok) learn();
+      return true;
+    }
+    if (
+      hit("skills") &&
+      ["sheet", "map", "continent", "play"].includes(state)
+    ) {
+      skillScreen();
+      return true;
+    }
+    if (state !== "sheet") return false;
+    if (hit("pack") || hit("pause")) state = screenFrom;
+    else if (hit("chart") || hit("next") || hit("prev")) {
+      tab = (tab + (hit("prev") ? 3 : 1)) % 4;
+      row = 0;
+      toastEnd = 0;
+    } else if (tab === 1) {
+      if (h || v) gearMove(h, v);
+      else if (ok) equipItem(focusGear);
+    } else if (h) {
+      tab = (tab + h + 4) % 4;
+      row = 0;
+      toastEnd = 0;
+    } else if (v) row = (row + v + rows()) % rows();
+    else if (ok) sheetAction();
+    return true;
+  }
+  function skillTap(x, y) {
+    if (state === "skills") {
+      if (y < 44) {
+        branch = clamp(Math.floor(x / 158), 0, 2);
+        node = 0;
+        toastEnd = 0;
+      } else if (y > 236) {
+        if (x < 221) respec();
+        else state = returnMenu;
+      } else if (x > 220 && y > 156) learn();
+      else
+        skillXY.forEach(([a, b], i) => {
+          if (abs(a - x) < 22 && abs(b - y) < 20) {
+            if (i === node) learn();
+            else {
+              node = i;
+              toastEnd = 0;
+            }
+          }
+        });
+      return true;
+    }
+    if (state !== "sheet") return false;
+    if (y < 40) {
+      const next = clamp(Math.floor((x - 10) / 92), 0, 4);
+      if (next === 4) skillScreen();
+      else {
+        tab = next;
+        row = 0;
+        toastEnd = 0;
+      }
+      return true;
+    }
+    if (tab === 1) {
+      const col = Math.floor((x - 133) / 36),
+        r = Math.floor((y - 50) / 36),
+        i = r * 6 + col;
+      if (y > 235) state = screenFrom;
+      else if (col >= 0 && col < 6 && r >= 0 && i < 22) {
+        if (focusGear === i) equipItem(i);
+        else {
+          focusGear = i;
+          toastEnd = 0;
+        }
+      } else if (x >= 349 && y < 182) equipItem(focusGear);
+      return true;
+    }
+    return false;
+  }
+  const cost = (i) => Math.round([24, 26, 40][i] * (learned(19) ? 0.7 : 1));
+  function spirit(n) {
+    battle.mana = Math.min(spiritMax(), battle.mana + n);
+  }
+  function pulse(x, y, r, n, col) {
+    battle.circles.push({ x, y, r, col, t: 0.3 });
+    for (let e of foes)
+      if (e.hp > 0 && abs(e.y - y) < 55 && abs(e.x - x) < r) damage(e, n);
+  }
+  function arc(x, y, skip, damageN, forward = false) {
+    const victim = foes
+      .filter(
+        (e) =>
+          e !== skip &&
+          e.hp > 0 &&
+          abs(e.y - y) < 60 &&
+          abs(e.x - x) < 165 &&
+          (!forward || (e.x - x) * p.d >= 0),
+      )
+      .sort((a, b) => abs(a.x - x) - abs(b.x - x))[0];
+    if (!victim) return;
+    battle.arcs.push({
+      x,
+      y: y - 17,
+      a: victim.x,
+      b: victim.y - victim.h * 0.5,
+      t: 0.21,
+    });
+    damage(victim, damageN);
+    sweep(900, 80, 0.15, 0.25);
+  }
+  function guardHit() {
+    if (battle.blocked) return;
+    battle.blocked = true;
+    if (learned(3)) p.hp = Math.min(maxHP(), p.hp + 1);
+    if (battle.perfect > 0) {
+      pulse(p.x, p.y, 80, learned(2) ? 4 : 2, gold);
+      flash("Perfect parry!");
+      if (learned(6)) {
+        pulse(p.x, p.y, 141, 2, white);
+        spirit(30);
+      }
+    }
+    burst(p.x, p.y - 14, gold);
+    sample("cut", 0.75);
+  }
+  function castArt(i) {
+    if (!learned(i * 7)) return flash("K • Learn " + talents[i * 7][0]);
+    if (battle.cd[i] > 0) return;
+    if (battle.mana < cost(i)) return flash("Spirit recharging");
+    battle.mana -= cost(i);
+    battle.cd[i] =
+      [3.6, learned(12) ? 1.2 : 2.2, 5][i] * (D.armour === 14 ? 0.75 : 1);
+    if (i === 0) {
+      battle.guard = learned(1) ? 1.9 : 1.2;
+      battle.perfect = learned(2) ? 0.52 : 0.3;
+      battle.blocked = false;
+      sweep(350, 820, 0.28, 0.23);
+    }
+    if (i === 1) {
+      battle.dash = learned(8) ? 0.255 : 0.17;
+      battle.dir = held("left") ? -1 : held("right") ? 1 : p.d;
+      p.d = battle.dir;
+      p.rope = null;
+      p.dive = false;
+      p.inv = Math.max(p.inv, battle.dash);
+      battle.targets.clear();
+      if (learned(10) && !p.ground) p.air = true;
+      if (learned(11)) arc(p.x, p.y, null, 2, true);
+      sweep(120, 1500, 0.24, 0.2);
+    }
+    if (i === 2) {
+      battle.sigil = { x: p.x, y: p.y, t: 3, next: 0 };
+      sweep(180, 680, 0.5, 0.23);
+    }
+  }
+  function bloodTick(dt) {
+    const b = battle;
+    spirit(
+      dt *
+        (8 +
+          D.stats[2] +
+          4 * Number(learned(15)) +
+          6 * Number(D.armour === 11)),
+    );
+    b.guard -= dt;
+    b.perfect -= dt;
+    for (let i = 0; i < 3; i++) {
+      b.cd[i] = Math.max(0, b.cd[i] - dt);
+      if (hit(["guard", "dash", "sigil"][i])) castArt(i);
+    }
+    if (b.dash > 0) {
+      p.v = 435 * b.dir;
+      p.u = 0;
+      b.dash -= dt;
+      for (let e of foes)
+        if (
+          e.hp > 0 &&
+          !b.targets.has(e) &&
+          abs(e.x - p.x) < 30 &&
+          abs(e.y - p.y) < 40
+        ) {
+          b.targets.add(e);
+          damage(e, learned(9) ? 4 : 2);
+        }
+      if (b.dash <= 0) {
+        p.v = 0;
+        if (learned(13)) pulse(p.x, p.y, 94, 3, cyan);
+      }
+    }
+    if (b.sigil) {
+      const a = b.sigil;
+      a.next -= dt;
+      a.t -= dt;
+      if (a.next <= 0) {
+        pulse(a.x, a.y, learned(16) ? 105 : 70, learned(18) ? 2 : 1, hues[2]);
+        if (learned(20)) arc(pip.x, pip.y + 35, null, 2);
+        a.next = 0.62;
+      }
+      if (a.t <= 0) b.sigil = null;
+    }
+    for (let key of ["arcs", "circles"])
+      b[key] = b[key].filter((v) => (v.t -= dt) > 0);
+    for (let l of b.plates)
+      if ((l.t -= dt) <= 0) {
+        land = land.filter((q) => q !== l);
+        if (p.ground === l) p.ground = null;
+      }
+    b.plates = b.plates.filter((l) => l.t > 0);
+  }
+  function frost(e) {
+    if (e.boss || e.hp <= 0) return;
+    e.chill = 2.4;
+    burst(e.x, e.y - e.h, cyan, 8);
+    let l = battle.plates.find((a) => a.src === e);
+    if (!l) {
+      l = { x: e.x - 23, y: e.y - e.h, w: 46, h: 6, one: true, src: e };
+      battle.plates.push(l);
+      land.push(l);
+    }
+    l.t = 2.4;
+  }
+  function onStrike(e) {
+    if (D.armour === 12) spirit(4);
+    if (D.weapon === 4) frost(e);
+    if (D.weapon === 5) arc(e.x, e.y, e, 2);
+    if (D.weapon === 6 && p.combo === 2 && !battle.flame) {
+      battle.flame = true;
+      pulse(e.x, e.y, 78, 3, "#ff812e");
+    }
+  }
+  function bloodFX() {
+    const b = battle;
+    g.save();
+    for (let l of b.plates) {
+      rect(l.x, l.y, 46, 5, cyan);
+      rect(l.x + 1, l.y + 4, 44, l.src.h - 4, "#88eaff77");
+    }
+    for (let a of b.arcs) {
+      let x = a.x,
+        y = a.y;
+      for (let j = 1; j <= 8; j++) {
+        let u = a.x + ((a.a - a.x) * j) / 8,
+          v = a.y + ((a.b - a.y) * j) / 8 + (j < 8 ? (j % 2 ? 6 : -6) : 0);
+        wire(x, y, u, v, cyan, 4);
+        wire(x, y, u, v, white);
+        x = u;
+        y = v;
+      }
+    }
+    for (let a of b.circles) {
+      g.globalAlpha = clamp(a.t * 4, 0, 1);
+      g.beginPath();
+      g.ellipse(a.x, a.y - 7, a.r * (1 - a.t * 2), 20, 0, 0, 7);
+      g.strokeStyle = a.col;
+      g.lineWidth = 3;
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (b.sigil) {
+      const a = b.sigil;
+      for (let j = 0; j < 8; j++) {
+        const t = (j * Math.PI) / 4 + clock;
+        gem(
+          a.x + Math.cos(t) * (learned(16) ? 99 : 64),
+          a.y - 7 + Math.sin(t) * 9,
+          4,
+          hues[2],
+        );
+      }
+      text("ᛟ", a.x, a.y - 13, 23, hues[2]);
+    }
+    if (b.guard > 0) {
+      g.beginPath();
+      g.arc(p.x, p.y - 18, 25, 0, 7);
+      g.strokeStyle = b.perfect > 0 ? white : gold;
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = "#ffc24238";
+      g.fill();
+      gem(p.x + p.d * 23, p.y - 17, 8, gold);
+    }
+    if (b.dash > 0)
+      for (let i = 0; i < 6; i++)
+        rect(
+          p.x - b.dir * (16 + i * 7),
+          p.y - 4 - i * 5,
+          20,
+          2,
+          i % 2 ? cyan : white,
+        );
+    g.restore();
+  }
+  function drawWeapon() {
+    if (weaponType() === 0 && D.weapon === 0) return;
+    const type = weaponType(),
+      dir = p.d,
+      x = p.x + dir * 9,
+      y = p.y - 17;
+    g.save();
+    g.translate(x, y);
+    g.scale(dir, 1);
+    if (type === 3) {
+      g.strokeStyle = D.weapon === 7 ? "#6cffb0" : gold;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(-2, 0, 16, -1.15, 1.15);
+      g.stroke();
+      wire(4, -15, 4, 15, white);
+    } else {
+      g.rotate(p.cut ? (type === 1 ? 0 : 1.2 - 7 * p.cut) : -1.2);
+      const length = p.cut ? (type === 1 ? 62 : type === 2 ? 35 : 33) : 24;
+      wire(-4, 0, length, 0, ink, 5);
+      wire(-4, 0, length, 0, type === 0 ? cyan : gold, 3);
+      if (type === 2)
+        poly(
+          D.weapon === 6 ? "#ff7138" : white,
+          length - 7,
+          -11,
+          length + 6,
+          -15,
+          length + 9,
+          0,
+          length + 6,
+          15,
+          length - 7,
+          11,
+          length - 2,
+          0,
+        );
+      else
+        poly(
+          D.weapon === 4 || D.weapon === 5 ? cyan : white,
+          length - 6,
+          -4,
+          length + 9,
+          0,
+          length - 6,
+          4,
+        );
+    }
+    g.restore();
+  }
+  function bloodHUD() {
+    rect(8, 28, 95, 4, ink);
+    rect(9, 29, (93 * battle.mana) / spiritMax(), 2, cyan);
+    for (let i = 0; i < 3; i++) {
+      const x = 10 + i * 31;
+      rect(x, 34, 29, 13, "#12132dcc");
+      text(
+        ["Q", "E", "R"][i] +
+          (battle.cd[i] > 0
+            ? " " + Math.ceil(battle.cd[i])
+            : learned(i * 7)
+              ? " ◆"
+              : " –"),
+        x + 14,
+        44,
+        9,
+        learned(i * 7) && battle.mana >= cost(i) ? hues[i] : "#acacc6",
+      );
+    }
+  }
+
   function saveRPG() {
     try {
       localStorage.setItem("alice-continent-1", JSON.stringify(D));
@@ -1532,7 +2298,7 @@
             : "Crossing restored",
         );
       },
-      "Return to the map",
+      first ? "Legendary • " + goods[[12, 5, 7][n]][0] : "Return to the map",
     );
   }
   function sheet(shop = false) {
@@ -1543,9 +2309,9 @@
     silence();
     toastEnd = 0;
   }
-  const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH"];
+  const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH", "K • PATHS"];
   function rows() {
-    return tab === 0 ? 4 : tab === 1 ? Math.max(1, D.bag.length) : 3;
+    return tab === 0 ? 4 : tab === 1 ? 22 : tab === 3 ? shopList.length : 3;
   }
   function sheetAction() {
     if (tab === 0) {
@@ -1555,11 +2321,7 @@
       D.points--;
       if (row === 3 && screenFrom === "play") p.hp++;
     } else if (tab === 1) {
-      if (!D.bag.length) return flash("Visit the smith or finish a quest");
-      let i = D.bag[row];
-      D.wear = wear(i) ? -1 : i;
-      flash(wear(i) ? "Equipped • " + kit[i][0] : "Accessory removed");
-      if (screenFrom === "play") p.hp = Math.min(maxHP(), p.hp);
+      return equipItem(focusGear);
     } else if (tab === 2) {
       if (screenFrom !== "continent")
         return flash("Visit Whisperwood to speak to locals");
@@ -1568,27 +2330,58 @@
       job(port);
       return;
     } else {
-      let i = row + 3,
-        cost = kit[i][2];
+      let i = shopList[row],
+        price = goods[i][2];
       if (screenFrom !== "continent")
         return flash("Trade on the Whisperwood map");
-      if (D.bag.includes(i)) return flash("Already owned");
-      if (D.coin < cost)
-        return flash("Need " + (cost - D.coin) + " more coins");
-      D.coin -= cost;
-      D.bag.push(i);
-      flash("Purchased • equip on Gear");
+      if (owned(i)) return flash("Already owned");
+      if (D.coin < price)
+        return flash("Need " + (price - D.coin) + " more coins");
+      D.coin -= price;
+      if (i >= 15) D.bag.push(i - 15);
+      else D.stash.push(i);
+      flash("Purchased • equip in Gear");
     }
     saveRPG();
     playCollectSFX();
+  }
+  function drawShop() {
+    const i = shopList[row];
+    text("BROKK’S SMITHY   •   " + D.coin + " coins", 240, 52, 11, gold);
+    icon(i, 23, 68, 90);
+    text(slot(i), 68, 174, 10, cyan);
+    shopList.forEach((n, j) => {
+      let y = 60 + j * 16;
+      if (row === j) rect(124, y, 337, 16, "#375273");
+      text(goods[n][0], 132, y + 12, 10, row === j ? gold : white, "left");
+      text(
+        owned(n) ? "Owned" : goods[n][2] + " g",
+        453,
+        y + 12,
+        10,
+        cyan,
+        "right",
+      );
+    });
+    text(clock < toastEnd ? toast : goods[i][1], 240, 218, 10, gold);
+    text("↑ ↓ Inspect   •   Enter / tap twice to buy", 240, 234, 9);
+    text("I / ESC / TAP HERE TO CLOSE", 240, 251, 10, cyan);
   }
   function drawSheet() {
     rect(0, 0, W, H, ink);
     panel(7, 5, 466, 259);
     pages.forEach((s, i) => {
-      if (tab === i) rect(15 + i * 113, 12, 109, 23, "#593a5e");
-      text(s, 69 + i * 113, 28, 11, tab === i ? gold : white);
+      if (tab === i) rect(12 + i * 92, 12, 90, 23, "#593a5e");
+      text(s, 57 + i * 92, 28, 11, tab === i ? gold : white);
     });
+    if (tab === 1) {
+      inventory();
+      return;
+    }
+    if (tab === 3) {
+      drawShop();
+      return;
+    }
     text(
       "Lv " +
         D.level +
@@ -1604,7 +2397,7 @@
       11,
       cyan,
     );
-    if (tab === 0) face(21, 68, 100, 1);
+    if (tab === 0) outfit(D.armour - 8, 21, 68, 100);
     else portraitW(tab === 3 ? 3 : tab === 1 ? 4 : row, 21, 68, 100);
     text(
       tab === 0
@@ -1741,11 +2534,9 @@
     for (let i = 0; i < 3; i++) {
       panel(5 + 159 * i, 5, 152, 21);
       text(
-        [
-          "F • FJORDS",
-          "I • ALICE   Lv " + D.level,
-          "B • SMITH   " + D.coin + " g",
-        ][i],
+        ["F • FJORDS", "I • ALICE   K • PATHS", "B • SMITH   " + D.coin + " g"][
+          i
+        ],
         81 + i * 159,
         19,
         10,
@@ -1816,16 +2607,7 @@
     }
     const h = Number(hit("right")) - Number(hit("left")),
       v = Number(hit("down")) - Number(hit("up"));
-    if (state === "sheet") {
-      if (hit("pause") || hit("pack")) state = screenFrom;
-      else if (h) {
-        tab = (tab + h + 4) % 4;
-        row = 0;
-        toastEnd = 0;
-      } else if (v) row = (row + v + rows()) % rows();
-      else if (ok) sheetAction();
-      return true;
-    }
+    if (combatMenus(ok, h, v)) return true;
     if (["play", "continent", "map"].includes(state) && hit("pack")) {
       sheet();
       return true;
@@ -1848,6 +2630,16 @@
   }
   function woodTap(x, y) {
     if (state === "sheet") {
+      if (tab === 3 && y >= 60 && y < 204 && x >= 124) {
+        const j = Math.floor((y - 60) / 16);
+        if (j === row) sheetAction();
+        else {
+          row = j;
+          toastEnd = 0;
+        }
+        return true;
+      }
+      if (tab === 3 && y < 220) return true;
       if (y < 40) {
         tab = clamp(Math.floor((x - 10) / 113), 0, 3);
         row = 0;
@@ -2459,6 +3251,7 @@
 
   function level(n, woodLevel = -1) {
     region = woodLevel;
+    newBattle();
     chamber = null;
     stage = n;
     worldW = n === 3 ? 46 * T : 2400;
@@ -3170,7 +3963,24 @@
   }
   function hurt(fall = false) {
     if (state !== "play" || (!fall && p.inv > 0)) return;
+    if (fall) {
+      battle.dash = 0;
+      battle.guard = 0;
+    }
+    if (!fall && battle.guard > 0) {
+      guardHit();
+      return;
+    }
+    if (!fall && D.armour === 13)
+      for (let e of foes)
+        if (abs(e.x - p.x) < 85 && abs(e.y - p.y) < 40) frost(e);
     p.hp--;
+    if (!p.hp && learned(5) && !battle.last) {
+      battle.last = true;
+      p.hp = 2;
+      flash("Last Stand");
+      burst(p.x, p.y, gold, 25);
+    }
     p.inv = 1.35;
     p.u = -175;
     p.v = -p.d * 140;
@@ -3201,6 +4011,7 @@
     playNote(e.hp > 0 ? 160 : 480, 0.1, "triangle");
     if (e.hp <= 0) {
       stars += 5;
+      if (learned(17)) spirit(12);
       earn(e.boss ? 40 : 7, e.boss ? 18 : 3);
       burst(e.x, e.y - 14, cyan, 18);
       if (e.boss) {
@@ -3310,7 +4121,13 @@
     if (!p.rope) {
       let accel = (p.ground ? 1500 : 980) * dt;
       p.v += clamp(
-        dx * 161 * (1 + 0.04 * D.stats[1] + 0.12 * Number(wear(3))) - p.v,
+        dx *
+          161 *
+          (1 +
+            Number(D.armour === 10) * 0.1 +
+            0.04 * D.stats[1] +
+            0.12 * Number(wear(3))) -
+          p.v,
         -accel,
         accel,
       );
@@ -3411,7 +4228,17 @@
       p.queue = 0;
       p.combo = p.chain ? (p.combo + 1) % 3 : 0;
       p.chain = 0.61;
-      p.cut = p.combo === 2 ? 0.32 : 0.225;
+      p.cut = (p.combo === 2 ? 0.32 : 0.225) + (weaponType() === 2 ? 0.11 : 0);
+      battle.flame = false;
+      if (weaponType() === 3 && !(held("down") && !p.ground)) {
+        for (let slope of D.weapon === 7 ? [-68, 0, 68] : [0]) {
+          fire(p.x, p.y - 17, p.d * 430, slope);
+          Object.assign(shots.at(-1), {
+            arrow: true,
+            power: 1 + Number(p.combo === 2) + Number(wear(0)),
+          });
+        }
+      }
       p.hit = new Set();
       playAttackSFX();
       if (held("down") && !p.ground && !p.rope) {
@@ -3462,6 +4289,7 @@
         a.open = true;
         found++;
         recovered.add(stage * 2 + caches.indexOf(a));
+        if (recovered.size === 8) flash("Legendary • Rimeplate");
         speak(keyOf(stage, 1 + caches.indexOf(a)), true);
         p.hp = maxHP();
         stars += 35;
@@ -3531,6 +4359,11 @@
   function combat(dt) {
     for (let e of foes) {
       if (e.hp <= 0) continue;
+      if (e.chill > 0) {
+        e.chill -= dt;
+        e.hurt = 0;
+        continue;
+      }
       let dx = p.x - e.x,
         dist = abs(dx),
         dir = Math.sign(dx) || 1,
@@ -3649,13 +4482,15 @@
         p.cut > 0.05 &&
         vertical &&
         !p.hit.has(e) &&
-        -dx * p.d >= -9 &&
-        dist < e.w / 2 + (p.combo === 2 ? 57 : 45)
+        (weaponType() === 2 || -dx * p.d >= -9) &&
+        weaponType() !== 3 &&
+        dist < e.w / 2 + (weaponType() === 1 ? 72 : p.combo === 2 ? 57 : 45)
       ) {
         p.hit.add(e);
         damage(
           e,
           Number(wear(0)) +
+            Number(weaponType() === 2 || D.weapon === 4) +
             (p.combo === 2
               ? 2 +
                 Number(pair(1)) +
@@ -3664,6 +4499,7 @@
                 3 * Number(wear(4))
               : 1),
         );
+        onStrike(e);
       }
       if (e.hp > 0 && e.hurt <= 0 && vertical && dist < e.w * 0.39 + 6) hurt();
     }
@@ -3686,6 +4522,15 @@
       }
       if (s.evil) {
         if (abs(p.x - s.x) < 12 && abs(p.y - 16 - s.y) < 19) {
+          if (battle.guard > 0 && learned(4)) {
+            guardHit();
+            s.evil = false;
+            s.v = -s.v;
+            s.u = -s.u;
+            s.power = 3;
+            s.life = 1.5;
+            continue;
+          }
           hurt();
           s.life = 0;
         }
@@ -3697,7 +4542,7 @@
             s.y >= e.y - e.h - 3 &&
             s.y < e.y + 3
           ) {
-            damage(e, 1 + Number(wear(2)));
+            damage(e, s.power || 1 + Number(wear(2)));
             s.life = 0;
             break;
           }
@@ -4236,6 +5081,7 @@
         state = "play";
         if (first && stage === 2) pip.aid = Math.max(2, pip.aid);
         tell(vaults[stage][3] + " • " + vaults[stage][4]);
+        if (first && echoes.size === 4) flash("Legendary • Starweave");
       }
       return;
     }
@@ -4343,6 +5189,7 @@
         return;
       }
     }
+    bloodTick(dt);
     move(dt);
     combat(dt);
     if (state !== "play") return;
@@ -5055,10 +5902,25 @@
         }
       }
     for (let s of shots) {
+      if (s.arrow) {
+        const d = Math.sign(s.v);
+        wire(s.x - 14 * d, s.y, s.x, s.y, gold, 2);
+        poly(
+          white,
+          s.x + 4 * d,
+          s.y,
+          s.x - 3 * d,
+          s.y - 3,
+          s.x - 3 * d,
+          s.y + 3,
+        );
+        continue;
+      }
       let c = s.evil ? "#ff4e49" : cyan;
       gem(s.x, s.y, 7, c);
       rect(s.x - Math.sign(s.v) * 9, s.y, 3, 2, c);
     }
+    bloodFX();
     if (drop) gem(drop.x, drop.y - 33 + Math.sin(clock * 6) * 4, 13, gold);
     let birdY = pip.y + Math.sin(clock * 6) * 3;
     sprite(beasts, 4 + (Math.floor(clock * 8) % 4), pip.x, birdY, 26, -p.d);
@@ -5084,7 +5946,25 @@
                     : 0;
       if (p.ground) rect(p.x - 10, p.y - 1, 20, 2, "#15102fa0");
       sprite(hero, f, p.x, p.y + (f ? 0 : Math.sin(time * 4) * 0.65), 48, p.d);
-      if (p.cut > 0.04 || p.dive) {
+      if (D.armour !== 8) {
+        const tone = ["", "#83ccff", "#76f799", "#d690ff", gold, cyan, white][
+          D.armour - 8
+        ];
+        rect(p.x - 7, p.y - 20, 14, 3, ink);
+        rect(p.x - 6, p.y - 20, 12, 2, tone);
+        gem(p.x + 4 * p.d, p.y - 19, D.armour > 11 ? 4 : 2, tone);
+        if (D.armour > 11)
+          for (let j = 0; j < 3; j++)
+            rect(
+              p.x + Math.cos(clock * 3 + j * 2) * 16,
+              p.y - 15 + Math.sin(clock * 3 + j * 2) * 13,
+              2,
+              2,
+              tone,
+            );
+      }
+      drawWeapon();
+      if ((p.cut > 0.04 && weaponType() !== 3) || p.dive) {
         g.save();
         g.translate(p.x, p.y - 18);
         g.scale(p.d, 1);
@@ -5107,16 +5987,20 @@
       rect(x, y, 8, 2, cyan);
     }
     g.restore();
+    bloodHUD();
     panel(7, 7, 97, 20);
     if (maxHP() > 6) {
       heart(20, 17, true);
       text(p.hp + " / " + maxHP(), 63, 21, 11);
     } else for (let i = 0; i < maxHP(); i++) heart(20 + i * 14, 17, p.hp > i);
+    g.save();
+    if (navigator.maxTouchPoints) g.translate(0, 26);
     panel(346, 7, 127, 20);
     gem(359, 17, 6);
     text(String(stars).padStart(3, "0"), 381, 21, 11);
     gem(413, 17, 7, cyan);
     text(p.runes + " / " + required, 442, 21, 11);
+    g.restore();
     let boss = !chamber && guardian.active && guardian.hp > 0 ? guardian : null;
     if (!boss) {
       panel(111, 7, 89, 18);
@@ -5145,6 +6029,7 @@
         gold,
       );
       let msg = notice > 0 ? message : vaultHint();
+      if (navigator.maxTouchPoints) return touchHint(msg);
       panel(5, 236, 470, 23);
       text(msg, 240, 251, 10, white);
       return;
@@ -5210,9 +6095,14 @@
             ? message
             : hint || (region >= 0 ? towns[region] : names[stage]),
         w = s.length * 6.1 + 20;
+      if (navigator.maxTouchPoints) return touchHint(s);
       panel(240 - w / 2, 237, w, 21);
       text(s, 240, 251, 10);
     }
+  }
+  function touchHint(msg) {
+    panel(132, 225, 174, 43);
+    printLines(msg, 139, 238, 160, 9);
   }
   function draw() {
     document
@@ -5220,6 +6110,10 @@
       .classList.toggle("active", state === "play" || state === "pause");
     if (state === "chat") {
       paintChat();
+      return;
+    }
+    if (state === "skills") {
+      paintSkills();
       return;
     }
     if (state === "sheet") {
@@ -5268,7 +6162,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("THE LIVING CONTINENT • R7A", 149, 160, 12);
+      text("BLOOD OF THE VALKYRIE • R7B", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",
@@ -5277,7 +6171,7 @@
         12,
         Math.sin(clock * 4) > 0 ? gold : white,
       );
-      text("ENTER / TAP TO START    V • STORY", 149, 235, 9);
+      text("ENTER / TAP    V • STORY    K • PATHS IN GAME", 149, 235, 9);
       return;
     }
     if (state === "map") {
@@ -5340,7 +6234,13 @@
         ? "Z • bounce   M • audio   R • retry   ↑ • map"
         : dead
           ? ""
-          : "Heirlooms recovered • " + found + "/2",
+          : stage === 1 || stage === 2
+            ? "Legendary • " +
+              goods[stage === 1 ? 6 : 4][0] +
+              "   |   Heirlooms " +
+              found +
+              "/2"
+            : "Heirlooms recovered • " + found + "/2",
       240,
       155,
     );
@@ -5386,6 +6286,8 @@
       "art/whisper.webp",
       "art/locals.webp",
       "art/forest.webp",
+      "art/gear.webp",
+      "art/wardrobe.webp",
     ].map((src) => {
       const img = new Image();
       img.src = src;
@@ -5409,6 +6311,8 @@
         scapes,
         folk,
         forest,
+        icons,
+        armourFaces,
       ] = images;
       requestAnimationFrame(loop);
     })

@@ -27,7 +27,7 @@ function tick(...keys){keys.push('shot');if(state==='play'&&p.cut<.05&&!keys.inc
  update(STEP);tap.clear();
  while(state==="encounter"||state==="lastWords"){tap.add("ok");update(STEP);tap.clear()}
 }
-function battle(){
+function fightGuardian(){
  assert(guardian.active,'no boss '+stage+' '+p.x/24+' '+p.y/24);
  for(let i=0;i<1200&&guardian.hp>0&&state==='play';i++){
   let e=guardian;tick(...(p.d*(e.x-p.x)<0?[e.x<p.x?'left':'right']:[]),...(e.rush>0&&e.k===3?['jump']:[]))
@@ -53,7 +53,7 @@ descend(26.5,25);go(33);leap(39);go(41);leap(43);assert.equal(p.runes,2);
 go(37);leap(32);descend(14.5,33);descend(23.5,41);descend(35.5,49);
 go(31);leap(26);leap(23);assert.equal(p.runes,3);
 go(27);leap(32);go(39);tick('up');tick();assert(abs(p.y-240)<1);
-battle();go(44.5);assert.equal(state,'win');console.log(names[3],'all seals, door and exit OK');
+fightGuardian();go(44.5);assert.equal(state,'win');console.log(names[3],'all seals, door and exit OK');
 for(let n=0;n<3;n++){
  assert(!locked(n));
  level(n);
@@ -73,7 +73,7 @@ for(let n=0;n<3;n++){
  if(n===1){up(72,13);go(68);up(80,9)}
  if(n===2){up(74,14);go(80);up(68,10)}
  assert.equal(p.runes,4);
- go(89);for(let i=0;i<200&&p.y<456;i++)tick('down');battle();go(97);if(n===2){assert.equal(state,'farewell');for(let i=0;i<580;i++)tick();assert(response);tick('ok');for(let i=0;i<580;i++)tick();assert(answered);tick('ok')}assert.equal(state,'win');
+ go(89);for(let i=0;i<200&&p.y<456;i++)tick('down');fightGuardian();go(97);if(n===2){assert.equal(state,'farewell');for(let i=0;i<580;i++)tick();assert(response);tick('ok');for(let i=0;i<580;i++)tick();assert(answered);tick('ok')}assert.equal(state,'win');
  console.log(names[n],'all seals to exit OK')
 }
 function descend(x,y){
@@ -186,7 +186,7 @@ for(let n=0;n<3;n++){
  console.log(towns[n],"route, side quest, boss and hand-in OK")
 }
 sheet(true);sheetAction();assert(D.bag.includes(3));let balance=D.coin;sheetAction();assert.equal(D.coin,balance);
-tab=1;row=0;sheetAction();assert(wear(0));tab=0;row=3;sheetAction();assert.equal(maxHP(),6);
+tab=1;focusGear=15;sheetAction();assert(wear(0));tab=0;row=3;sheetAction();assert.equal(maxHP(),6);
 console.log("Shop, inventory, XP and attribute allocation OK")
 input("pack");input();
 for(let i=0;i<3;i++){
@@ -194,6 +194,36 @@ for(let i=0;i<3;i++){
  const coins=D.coin;discovery(i);input("ok");input();assert.equal(D.coin,coins)
 }
 assert(D.bag.includes(6));console.log("Overworld trade chain and single payout OK");
+state="map";D.level=1;D.skills=[];skillScreen();node=5;branch=0;learn();assert(!learned(5));
+for(branch=0;branch<3;branch++){node=0;learn()}
+assert.equal(freeSkills(),0);branch=0;node=1;learn();assert(!learned(1));
+respec();assert.equal(freeSkills(),3);D.level=16;
+for(branch=0;branch<3;branch++){
+ respec();for(node=0;node<7;node++){learn();assert(learned(7*branch+node))}
+}
+branch=0;respec();D.skills=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,18,20];
+function arena(){
+ level(3);foes=[];spikes=[];down.clear();tap.clear();p.inv=0;
+}
+function dummy(x){
+ const e={x:p.x+x,y:p.y,base:p.y,h:28,w:20,hp:60,max:60,k:0,d:1,cd:99,wind:0,rush:0,hurt:0,a:p.x+x,b:p.x+x};foes.push(e);return e
+}
+arena();let target=dummy(48);p.hp=3;input("guard");hurt();assert.equal(p.hp,4);assert.equal(target.hp,54);
+fire(p.x,p.y-15,-150,0,true);combat(STEP);assert.equal(shots[0].evil,false);
+p.hp=1;hurt(true);assert.equal(p.hp,2);assert(battle.last);
+arena();let startX=p.x;target=dummy(44);input("dash");for(let k=0;k<55;k++)input();assert(p.x>startX+80&&target.hp<=51);
+arena();land.push({x:105,y:170,w:24,h:70,solid:true});input("dash");for(let k=0;k<45;k++)input();assert(p.x<=96);
+arena();target=dummy(90);input("sigil");assert(target.hp<60);assert(battle.sigil);assert(battle.mana<spiritMax());
+D.skills=[14,15,17,19];assert.equal(cost(2),28);assert.equal(spiritMax(),140);battle.mana=0;damage(target,70);assert.equal(battle.mana,12);
+console.log("21 skill nodes, point limits, guard, reflection, rescue, dash collision, rune and spirit OK");
+cleared=3;recovered.clear();for(let i=0;i<8;i++)recovered.add(i);for(let i=0;i<4;i++)echoes.add(i);assert(legends.every(owned));
+state="continent";sheet(true);D.coin=1000;for(row=3;row<9;row++)sheetAction();assert([1,2,3,9,10,11].every(owned));
+equipItem(4);arena();target=dummy(34);input("sword");assert(target.chill>0&&land.includes(battle.plates[0]));let frozen=battle.plates[0];for(let i=0;i<330;i++)input();assert(!land.includes(frozen));
+equipItem(5);arena();target=dummy(64);let second=dummy(110);input("sword");assert(target.hp<60&&second.hp<60);
+equipItem(6);arena();target=dummy(-33);p.chain=.4;p.combo=1;input("sword");assert(target.hp<55);
+equipItem(7);arena();input("sword");assert.equal(shots.filter(s=>s.arrow).length,3);
+equipItem(12);assert.equal(lifeBonus(),3);equipItem(13);arena();target=dummy(50);hurt();assert(target.chill>0);equipItem(14);assert.equal(spiritMax(),170);
+console.log("Weapon families, frozen platforms, armour, purchases and all legendary milestones OK")
 })();`,
   ctx,
 );
