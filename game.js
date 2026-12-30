@@ -45,6 +45,11 @@
   let mixKey = "";
   function loadSound() {
     for (const [key, url] of Object.entries({
+      cast0: "audio/cast0.mp3",
+      cast1: "audio/cast1.mp3",
+      cast2: "audio/cast2.mp3",
+      cast5: "audio/cast5.mp3",
+      alice: "audio/alice.mp3",
       day: "audio/day.mp3",
       deep: "audio/deep.mp3",
       cut: "audio/cut.mp3",
@@ -72,6 +77,599 @@
         .catch(() => console.warn("Audio unavailable:", key));
     }
   }
+  // The performance is a single local sound bank. Cue boundaries sit in pauses.
+  const dialogue = [
+    [
+      0.36,
+      6.48,
+      "My little brother and I had a code. Two knocks meant, “Are you there?”",
+    ],
+    [6.56, 9.7, "One knock back meant, “I’m here.”"],
+    [
+      10.18,
+      14.7,
+      "Three winters ago, I carried Finn’s shield home from the sea.",
+    ],
+    [15.08, 19.67, "This morning, something under the orchard knocked twice."],
+    [20.15, 24.65, "Finn? It’s Alice. I’m coming down."],
+    [
+      25.1,
+      29.7,
+      "Lovely. A haunted hole in the ground. He knows I hate those.",
+    ],
+    [
+      30.1,
+      34.73,
+      "That’s his whistle! He used to drive the gulls mad with it.",
+    ],
+    [35.08, 39.85, "Light the harbour lamp. If he’s out there, he’ll see it."],
+    [40.22, 44.9, "A ferry full of souls, frozen halfway home."],
+    [45.21, 49.72, "The King chained the ferry to his crown."],
+    [50.09, 54.87, "Right. Let’s see how His Majesty likes a hot forge."],
+    [55.19, 59.87, "Get that airship up! I’ll cut the last chain myself."],
+    [60.13, 64.94, "You’ve kept them waiting long enough. Let them go."],
+    [65.84, 69.85, "Two knocks. I hear you, Finn."],
+    [70.18, 74.69, "I’m here. You can go home now."],
+    [75.25, 79.83, "Oh, I’m absolutely keeping that."],
+    [80.27, 84.65, "That went beautifully. Nobody saw it, did they?"],
+    [88.04, 89.72, "Out of my way!"],
+  ];
+  let speech = null,
+    pendingLines = [],
+    voiceNode = null,
+    portrait,
+    act = 0,
+    response = false,
+    answered = false;
+  const heard = new Set();
+  const cast = [
+    [
+      "Tor",
+      [
+        "My daughter took the last ferry. The harbour lamp went out before she turned.",
+        "Dad's compass points west. That's where he promised to meet Mum.",
+        "That little silver oar? She carved it the year she learned to swim.",
+        "Red sails! That's my girl at the tiller. Look at her go!",
+      ],
+    ],
+    [
+      "Ylva",
+      [
+        "The King took the ember. Now even the sparks freeze in midair.",
+        "See those dents? Finn used my best tongs to crack walnuts.",
+        "This mould cast the anchor that held the ferry through three storms.",
+        "The furnace is singing again. Take the wings. Mind the eyebrows.",
+      ],
+    ],
+    [
+      "Eir",
+      [
+        "I can get you above the clouds. The last chain is yours to cut.",
+        "That star was our compass when the night swallowed the mountains.",
+        "My pilot pin. I gave it to Finn before his first crossing.",
+        "Sunlight on both wings. I never thought I'd fly home in daylight.",
+      ],
+    ],
+    [
+      "Liv",
+      [
+        "Listen to the roots, Alice. Something down there remembers you.",
+        "That bronze bell called the children home before the first frost.",
+        "Finn rang the silver one twice. You always answered him.",
+        "The trees have blossom again. Here, smell the first apple.",
+      ],
+    ],
+    [
+      "Pip",
+      [
+        "I'm Pip. Official guide to the underworld. Please ignore the screaming.",
+        "The Thornback! When those tusks drop, jump!",
+        "Old Ironclaw. Three claws, no manners. Mind the snap!",
+        "The furnace queen! Watch the sparks. They're coming in pairs!",
+        "That's the Frost King. I thought he'd be shorter.",
+        "Hold still. I'm very good at mending people. Mostly.",
+        "Hey! I found something. Try your sword on that cracked stone.",
+        "I used to ride on Finn's shoulder. He saved this spot for you.",
+      ],
+    ],
+    [
+      "Frost King",
+      [
+        "A Valkyrie. Come to claim one more soul for the sky?",
+        "My daughter is on that ferry. If it sails, I lose her twice.",
+        "Stay, Alice. In my winter, no one ever has to say goodbye.",
+        "You broke the chain. I can hear her singing.",
+        "Go on, little one. I'll watch from here.",
+      ],
+    ],
+  ];
+  let faces,
+    guardian,
+    drop,
+    pip,
+    page = 0,
+    returnState = "map",
+    sequence = [];
+  const order = [3, 0, 1, 2],
+    guardians = ["Old Ironclaw", "Furnace Queen", "Frost King", "Thornback"];
+  const gifts = ["Tide Lantern", "Forge Wings", "Dawn Crown", "Echo Feather"];
+  const power = [
+    "Stars recharge faster. Go right to the Forge.",
+    "Hold jump as you fall to glide. Fly to Winter.",
+    "The ferry sails. Revisit any coast.",
+    "Jump again in midair. Go left to Sunspire.",
+  ];
+  const artifacts = [
+    [
+      "Brass compass",
+      "Tor filed away the north mark. His wife lived west of the harbour and that was the only direction he needed.",
+    ],
+    [
+      "Silver oar",
+      "A tiny oar with six teeth marks. Tor’s daughter held it between her teeth the first time she swam out to the boat.",
+    ],
+    [
+      "Smith’s tongs",
+      "Finn cracked a walnut with these and left a dent. Ylva hammered the other jaw to match. Now every nail bears his mark.",
+    ],
+    [
+      "Anchor mould",
+      "Two handprints in the clay. Ylva and Finn poured the ferry’s anchor together. Its chain was meant to save lives.",
+    ],
+    [
+      "Fallen star",
+      "Eir navigated three sunless winters by this cold shard. Its glow always grew stronger just above the frozen ferry.",
+    ],
+    [
+      "Pilot pin",
+      "Finn pinned a note inside the wings. “Save me a window seat.” Eir still leaves the seat beside her empty.",
+    ],
+    [
+      "Bronze bell",
+      "Liv rang this at dusk to call the children home. Finn always waited until Alice came looking for him.",
+    ],
+    [
+      "Silver bell",
+      "A scratch on the rim, then two close together. Liv heard the same rhythm in the roots the morning the orchard froze.",
+    ],
+  ];
+  const pairPower = [
+    "One extra heart",
+    "+1 finishing strike",
+    "Glide slows falls further",
+    "Pip heals an extra heart",
+  ];
+  const recovered = new Set();
+  try {
+    for (let i = 0; i < 8; i++)
+      if (localStorage.getItem("alice-cache-" + (i >> 1) + "-" + (i % 2)))
+        recovered.add(i);
+  } catch {}
+  const pair = (n) => recovered.has(2 * n) && recovered.has(2 * n + 1);
+  const maxHP = () => (pair(0) ? 6 : 5);
+  const keyOf = (n, i) => 20 + n * 10 + i;
+  const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
+  const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
+  function lineFor(id) {
+    if (id < 20) return [...dialogue[id], "alice", -1];
+    const role = Math.floor((id - 20) / 10),
+      i = id % 10;
+    if (role === 3 || role === 4) return [0, 4, cast[role][1][i], null, role];
+    return [i * 6, (i + 1) * 6 - 0.025, cast[role][1][i], "cast" + role, role];
+  }
+  function actor(i, x, y, size) {
+    let w = faces.width / 3,
+      h = faces.height / 3;
+    g.drawImage(
+      faces,
+      (i % 3) * w,
+      Math.floor(i / 3) * h,
+      w,
+      h,
+      x,
+      y,
+      size,
+      size,
+    );
+  }
+  function talk() {
+    mapNote = "";
+    mapTalk = 6.3;
+    speak(keyOf(stage, resolved(stage) ? 3 : 0), true);
+  }
+  function book() {
+    silence();
+    if (state === "book") {
+      state = returnState;
+      return;
+    }
+    returnState = state;
+    state = "book";
+    page = 0;
+  }
+  function browse(d) {
+    silence();
+    page = (page + d + 9) % 9;
+    if (page && recovered.has(page - 1))
+      speak(keyOf((page - 1) >> 1, 1 + ((page - 1) % 2)));
+  }
+  function journal() {
+    rect(0, 0, W, H, "#0c132c");
+    panel(13, 10, 454, 250);
+    text("THE FJORD CHRONICLE", 240, 33, 15, gold);
+    if (!page) {
+      text(
+        "RELICS   •   " + order.filter(hasRelic).length + " / 4",
+        240,
+        52,
+        10,
+        cyan,
+      );
+      order.forEach((n, i) => {
+        let y = 72 + i * 33;
+        gem(41, y, 8, hasRelic(n) ? gold : "#565572");
+        text(gifts[n], 56, y, 11, hasRelic(n) ? gold : white, "left");
+        text(
+          hasRelic(n) ? power[n] : "Defeat " + guardians[n] + " in " + names[n],
+          56,
+          y + 12,
+          9,
+          white,
+          "left",
+        );
+      });
+      text(
+        "Heirlooms " +
+          recovered.size +
+          "/8   •   Find both keepsakes to earn a family gift.",
+        240,
+        209,
+        10,
+      );
+    } else {
+      let i = page - 1,
+        n = i >> 1,
+        got = recovered.has(i);
+      actor(n, 30, 62, 102);
+      text(cast[n][0].toUpperCase(), 81, 180, 12, gold);
+      text(
+        got ? artifacts[i][0] : "Missing heirloom",
+        146,
+        66,
+        14,
+        cyan,
+        "left",
+      );
+      printLines(got ? artifacts[i][1] : tales[n][i % 2], 146, 87, 295, 10);
+      if (got)
+        printLines("“" + cast[n][1][(i % 2) + 1] + "”", 146, 165, 292, 9);
+      text(
+        (pair(n) ? "GIFT ACTIVE • " : "FIND BOTH • ") + pairPower[n],
+        240,
+        211,
+        10,
+        gold,
+      );
+    }
+    text(
+      "◀ PREV        " + (page + 1) + " / 9        NEXT ▶",
+      240,
+      232,
+      11,
+      cyan,
+    );
+    text("H / ENTER / TAP CENTRE TO RETURN", 240, 249, 9);
+  }
+  function meet() {
+    if (
+      !guardian ||
+      guardian.active ||
+      guardian.hp <= 0 ||
+      p.runes !== required
+    )
+      return;
+    if (abs(p.x - gate.x) > 205 || abs(p.y - gate.y) > 65) return;
+    foes.push(guardian);
+    guardian.active = true;
+    state = "encounter";
+    shots = [];
+    p.inv = 1;
+    sequence =
+      stage === 2 ? [60 + 4, 70, 71, 72, 12] : [keyOf(4, [2, 3, 0, 1][stage])];
+    advanceScene();
+  }
+  function advanceScene() {
+    silence();
+    if (sequence.length) {
+      speak(sequence.shift());
+      return;
+    }
+    if (state === "lastWords") {
+      state = "farewell";
+      response = answered = false;
+      knock();
+      setTimeout(knock, 360);
+      speak(13);
+    } else {
+      state = "play";
+      p.inv = 1;
+      guardian.cd = 1.1;
+    }
+  }
+  function cinematic() {
+    const i = speech?.role ?? -1,
+      sp = i < 0 ? "Alice" : cast[i][0];
+    scene();
+    rect(0, 0, W, H, "#090923cc");
+    const enemy = [7, 8, 5, 6][stage];
+    panel(12, 15, 456, 238);
+    actor(enemy, 20, 24, 143);
+    text(
+      state === "lastWords"
+        ? "THE CHAIN BREAKS"
+        : "GUARDIAN OF " + names[stage].toUpperCase(),
+      180,
+      48,
+      10,
+      cyan,
+      "left",
+    );
+    text(guardians[stage], 180, 79, 23, gold, "left", "Georgia");
+    printLines(
+      state === "lastWords"
+        ? "At last, the ice beneath the ferry begins to move."
+        : [
+            "Leap over the ground wave. Strike after the claw snaps.",
+            "Watch for twin shots. Aim up when she climbs.",
+            "Leap over the ice waves. Listen to what he has to say.",
+            "Vault the charge. Come down on his back.",
+          ][stage],
+      180,
+      104,
+      265,
+      11,
+    );
+    rect(20, 172, 438, 1, gold);
+    if (i < 0) face(23, 180, 61, 12);
+    else actor(i, 23, 180, 61);
+    text(sp.toUpperCase(), 94, 191, 11, gold, "left");
+    printLines(speech?.line || "", 94, 207, 350, 10);
+    text("ENTER / TAP • NEXT", 452, 242, 9, cyan, "right");
+  }
+  function pipUpdate(dt) {
+    pip.x += (p.x - p.d * 29 - pip.x) * dt * 6;
+    pip.y += (p.y - 44 - pip.y) * dt * 7;
+    if (
+      !speech &&
+      caches.some((c) => !c.open && abs(c.x - p.x) < 108 && abs(c.y - p.y) < 35)
+    )
+      once(66);
+    if (p.hp > 0 && p.hp <= 2 && pip.aid) {
+      pip.aid = false;
+      p.hp = Math.min(maxHP(), p.hp + (pair(3) ? 3 : 2));
+      burst(p.x, p.y - 12, cyan);
+      playHealSFX();
+      once(65);
+    }
+    if (drop && abs(p.x - drop.x) < 26 && abs(p.y - drop.y) < 39) {
+      drop = null;
+      claim = true;
+      playCheckpointSFX();
+      burst(p.x, p.y - 15, gold, 20);
+      tell(gifts[stage] + " • enter the arch");
+    }
+  }
+  let claim = false;
+
+  function silence() {
+    if (voiceNode) {
+      voiceNode.stop();
+      voiceNode.disconnect();
+      voiceNode = null;
+    }
+    speech = null;
+    pendingLines = [];
+    mixKey = "";
+  }
+  function knock() {
+    sweep(166, 62, 0.16, 0.52);
+    sample("hit", 1.56, 0.43);
+  }
+  function speak(id, priority = false) {
+    if (priority) silence();
+    if (speech) {
+      if ((id < 15 || id >= 20) && !pendingLines.includes(id))
+        pendingLines.push(id);
+      return;
+    }
+    const [a, b, line, bank, role] = lineFor(id);
+    speech = { id, a, b, line, bank, role, elapsed: 0, wait: 0 };
+    mixKey = "";
+  }
+  function once(id) {
+    if (!heard.has(id)) {
+      heard.add(id);
+      speak(id);
+    }
+  }
+  function prologue() {
+    silence();
+    state = "intro";
+    act = 0;
+    speak(0);
+  }
+  function finishIntro() {
+    silence();
+    overworld(true);
+    try {
+      localStorage.setItem("alice-knocks", "heard");
+    } catch {}
+  }
+  function progressVoice(dt) {
+    let s = speech;
+    if (!s) return;
+    if (s.bank && audioCtx && !samples[s.bank] && !muted && s.wait < 2) {
+      s.wait += dt;
+      return;
+    }
+    if (
+      !voiceNode &&
+      audioCtx &&
+      samples[s.bank] &&
+      !muted &&
+      s.elapsed < s.b - s.a
+    ) {
+      voiceNode = audioCtx.createBufferSource();
+      voiceNode.buffer = samples[s.bank];
+      voiceNode.connect(audioCtx.destination);
+      s.started = audioCtx.currentTime - s.elapsed;
+      voiceNode.start(0, s.a + s.elapsed, s.b - s.a - s.elapsed);
+    }
+    const prev = s.elapsed;
+    if (muted && voiceNode) {
+      voiceNode.stop();
+      voiceNode.disconnect();
+      voiceNode = null;
+    }
+    s.elapsed = voiceNode ? audioCtx.currentTime - s.started : s.elapsed + dt;
+    if (s.id === 0 || s.id === 3 || s.id === 1) {
+      const taps =
+        s.id === 0 ? [2.18, 2.56] : s.id === 1 ? [1.48] : [4.08, 4.46];
+      for (let t of taps) if (prev < t && s.elapsed >= t) knock();
+    }
+    if (s.elapsed < s.b - s.a + 0.19) return;
+    if (voiceNode) {
+      voiceNode.disconnect();
+      voiceNode = null;
+    }
+    speech = null;
+    mixKey = "";
+    if (state === "intro") {
+      if (++act > 3) finishIntro();
+      else speak(act);
+    } else if (state === "encounter" || state === "lastWords") advanceScene();
+    else if (s.id === 13 && state === "farewell") response = true;
+    else if (s.id === 14 && state === "farewell") {
+      answered = true;
+    } else if (pendingLines.length) speak(pendingLines.shift());
+  }
+  function face(x, y, w, id) {
+    let mood = [2, 13, 14].includes(id)
+      ? 3
+      : [5, 10, 15, 16].includes(id)
+        ? 2
+        : 0;
+    if (
+      mood === 0 &&
+      speech &&
+      speech.elapsed > 0.15 &&
+      speech.elapsed < speech.b - speech.a - 0.38 &&
+      Math.sin(speech.elapsed * 15) + Math.cos(speech.elapsed * 8) > 0.21
+    )
+      mood = 1;
+    const size = portrait.width / 2;
+    g.drawImage(
+      portrait,
+      (mood % 2) * size,
+      Math.floor(mood / 2) * size,
+      size,
+      size,
+      x,
+      y,
+      w,
+      w,
+    );
+  }
+  function printLines(s, x, y, width, size) {
+    let row = "";
+    g.font = "bold " + size + "px monospace";
+    for (let word of s.split(" ")) {
+      const next = row ? row + " " + word : word;
+      if (g.measureText(next).width > width) {
+        text(row, x, y, size, white, "left");
+        y += size + 4;
+        row = word;
+      } else row = next;
+    }
+    text(row, x, y, size, white, "left");
+  }
+  function storyScene() {
+    const ending = state === "farewell",
+      id = ending ? (answered || speech?.id === 14 ? 14 : 13) : act;
+    const background = ending || id === 2 ? sky : wood;
+    g.drawImage(background, -16 + Math.sin(clock * 0.3) * 10, -20, 535, 318);
+    rect(0, 0, W, H, ending ? "#1912376a" : "#0b103775");
+    if (ending) {
+      const x = answered ? 342 + Math.sin(clock) * 7 : 342;
+      sprite(village, 0, x, 149 + Math.sin(clock * 2) * 2, 95);
+      for (let j = 0; j < 22; j++)
+        gem(x - 50 + j * 5, 145 - ((clock * 18 + j * 31) % 105), 2, cyan);
+    } else {
+      sprite(hero, 0, 308, 152 + Math.sin(clock * 3), 63);
+      g.save();
+      g.translate(354, 134);
+      g.rotate(0.18);
+      for (let [r, c] of [
+        [19, ink],
+        [17, gold],
+        [15, "#742c42"],
+        [6, ink],
+        [4, gold],
+      ]) {
+        g.beginPath();
+        g.arc(0, 0, r, 0, 7);
+        g.fillStyle = c;
+        g.fill();
+      }
+      g.restore();
+    }
+    panel(13, 14, 203, 24);
+    text(
+      ending ? "EPILOGUE • THE LAST FERRY" : "PROLOGUE • TWO KNOCKS",
+      114,
+      30,
+      11,
+      gold,
+    );
+    if (!ending) {
+      panel(399, 14, 68, 22);
+      text("SKIP ▶", 433, 29, 10);
+    }
+    panel(13, 155, 454, 101);
+    face(19, 161, 89, id);
+    text("ALICE", 119, 177, 13, gold, "left");
+    printLines(dialogue[id][2], 119, 196, 329, 11);
+    text(
+      ending
+        ? response
+          ? "ENTER / TAP • KNOCK ONCE"
+          : answered
+            ? "ENTER / TAP • RETURN"
+            : ""
+        : "ENTER / TAP • NEXT    ESC • SKIP",
+      454,
+      244,
+      9,
+      cyan,
+      "right",
+    );
+  }
+  function voiceCaption() {
+    if (!speech) return;
+    const y = p.y - cam.y < 133 ? 178 : 32;
+    panel(72, y, 336, 55);
+    if (speech.role >= 0) actor(speech.role, 77, y + 4, 47);
+    else face(77, y + 4, 47, speech.id);
+    text(
+      speech.role >= 0 ? cast[speech.role][0].toUpperCase() : "ALICE",
+      132,
+      y + 14,
+      10,
+      gold,
+      "left",
+    );
+    printLines(speech.line, 132, y + 28, 269, 9);
+  }
   function mix() {
     if (!audioCtx) return;
     const deep =
@@ -86,9 +684,11 @@
     for (const [name, b] of Object.entries(buses))
       b.gain.setTargetAtTime(
         (name === "deep") === deep
-          ? state === "pause" || state === "chart"
-            ? 0.26
-            : 1
+          ? speech
+            ? 0.2
+            : state === "pause" || state === "chart"
+              ? 0.26
+              : 1
           : 0,
         audioCtx.currentTime,
         0.21,
@@ -175,7 +775,6 @@
     time = 0,
     clock = 0,
     stage = 0,
-    open = 0,
     muted = false,
     stars = 0,
     cleared = 0;
@@ -183,7 +782,7 @@
     const save = JSON.parse(localStorage.getItem("valkyrie-r1"));
     if (save) {
       cleared = save.cleared | 0;
-      open = stage = Math.min(2, cleared);
+      stage = Math.min(2, cleared);
     }
   } catch {}
   const down = new Set(),
@@ -191,6 +790,8 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyH: "book",
+    KeyV: "voice",
     Tab: "chart",
     KeyA: "left",
     KeyD: "right",
@@ -276,7 +877,30 @@
   }
   canvas.onpointerdown = (e) => {
     let r = canvas.getBoundingClientRect(),
-      x = ((e.clientX - r.left) * W) / r.width;
+      x = ((e.clientX - r.left) * W) / r.width,
+      y = ((e.clientY - r.top) * H) / r.height;
+    if (state === "book") {
+      if (x < 195) browse(-1);
+      else if (x > 285) browse(1);
+      else book();
+      return;
+    }
+    if (
+      y < 31 &&
+      ((state === "map" && x >= 155 && x < 300) ||
+        (state === "play" && x > 106 && x < 198))
+    ) {
+      book();
+      return;
+    }
+    if (state === "intro" && x > 390 && y < 45) {
+      finishIntro();
+      return;
+    }
+    if (state === "map" && x < 155 && y < 32) {
+      prologue();
+      return;
+    }
     if (state === "map") {
       mapClick(x, ((e.clientY - r.top) * H) / r.height);
       return;
@@ -779,7 +1403,6 @@
       trail(91, 10, 3);
       item(96, 14, "heart");
       if (n === 2) {
-        mob(3, 94, 19, 85, 97);
         sign(85, 10, "Frost King below • jump the shockwaves");
       } else {
         mob(1, 94, 13, 91, 97);
@@ -799,7 +1422,9 @@
     caches = [];
     found = 0;
     function cache(x, y) {
-      caches.push({ x: x * T, y: y * T, open: false });
+      const taken = recovered.has(n * 2 + caches.length);
+      if (taken) found++;
+      caches.push({ x: x * T, y: y * T, open: taken });
     }
     if (n === 3) {
       cache(3, 25);
@@ -971,7 +1596,7 @@
       w: 18,
       v: 0,
       u: 0,
-      hp: 5,
+      hp: maxHP(),
       d: 1,
       ground: land[0],
       coyote: 0,
@@ -984,7 +1609,30 @@
       bolt: 0,
       runes: 0,
     };
+    pip = { x: p.x, y: p.y - 40, aid: true };
+    drop = null;
+    claim = false;
+    mob(
+      [4, 5, 3, 0][n],
+      n === 3 ? 42 : 94,
+      n === 3 ? 10 : 19,
+      n === 3 ? 37 : 85,
+      n === 3 ? 44 : 97,
+    );
+    guardian = foes.pop();
+    const life = [8, 9, 14, 6][n];
+    Object.assign(guardian, {
+      boss: true,
+      active: false,
+      hp: life,
+      max: life,
+      h: n === 2 ? 68 : 44,
+      w: n === 2 ? 62 : 50,
+    });
     cam = { x: 0, y: n === 3 ? 74 : 218 };
+    silence();
+    once([7, 10, 9, 4][n]);
+    once(60);
   }
   function burst(x, y, color, count = 9) {
     for (let i = 0; i < count; i++)
@@ -1013,6 +1661,7 @@
       return;
     }
     if (fall) {
+      once(16);
       Object.assign(p, spawn, { v: 0, u: 0 });
       cam.x = clamp(p.x - 215, 0, worldW - W);
       cam.y = clamp(p.y - 166, 0, worldH - H);
@@ -1030,7 +1679,10 @@
     if (e.hp <= 0) {
       stars += 5;
       burst(e.x, e.y - 14, cyan, 18);
-      if (e.k === 3) tell("The crown is free!");
+      if (e.boss) {
+        drop = { ...gate };
+        tell(gifts[stage] + " awaits at the arch");
+      }
     }
   }
   function fire(x, y, v, u, evil = false) {
@@ -1086,7 +1738,23 @@
       dy = +held("down") - held("up");
     if (hit("jump")) p.buffer = 0.13;
     if (hit("sword")) p.queue = 0.15;
+    if (p.ground || p.rope) p.air = true;
     if (p.ground) p.coyote = 0.095;
+    if (
+      hit("jump") &&
+      p.air &&
+      !p.coyote &&
+      !p.rope &&
+      !p.dive &&
+      hasRelic(3)
+    ) {
+      p.air = false;
+      p.buffer = 0;
+      p.u = -365;
+      p.vault = true;
+      burst(p.x, p.y, cyan);
+      playJumpSFX();
+    }
     if (dy && !p.dive && p.u >= 0 && !p.drop && !p.buffer && !held("vault"))
       p.rope =
         ropes.find(
@@ -1136,7 +1804,10 @@
         playJumpSFX();
       }
       if (!held("jump") && !p.vault && p.u < -190) p.u = -190;
-      p.u = Math.min(580, p.u + 1030 * dt);
+      p.u = Math.min(
+        hasRelic(1) && held("jump") && !p.dive ? (pair(2) ? 65 : 105) : 580,
+        p.u + 1030 * dt,
+      );
       p.x = clamp(p.x + p.v * dt, 10, worldW - 10);
       if ((stage === 3 || p.y > 22 * T) && p.ground && !p.rope) {
         const next = land.find(
@@ -1217,7 +1888,7 @@
       }
     }
     if (held("shot") && !p.bolt) {
-      p.bolt = 0.52;
+      p.bolt = hasRelic(0) ? 0.34 : 0.52;
       fire(p.x, p.y - 17, dy ? 0 : p.d * 335, dy * 335);
       sweep(1400, 240, 0.26, 0.22);
     }
@@ -1243,7 +1914,7 @@
       if (!flag.lit && abs(p.x - flag.x) < 17 && abs(p.y - flag.y) < 40) {
         flag.lit = true;
         spawn = { x: flag.x, y: flag.y };
-        p.hp = 5;
+        p.hp = maxHP();
         playCheckpointSFX();
         tell("Beacon lit • health restored");
       }
@@ -1257,18 +1928,16 @@
       ) {
         a.open = true;
         found++;
-        p.hp = 5;
+        recovered.add(stage * 2 + caches.indexOf(a));
+        speak(keyOf(stage, 1 + caches.indexOf(a)), true);
+        p.hp = maxHP();
         stars += 35;
         burst(a.x, a.y - 15, gold, 28);
         sample("hit", 0.9);
         playHealSFX();
         tell(
-          [
-            ["Brass compass", "Silver oar"],
-            ["Smith’s tongs", "Anchor mould"],
-            ["Fallen star", "Pilot pin"],
-            ["Bronze bell", "Silver bell"],
-          ][stage][caches.indexOf(a)] + " • +35 and full health",
+          artifacts[stage * 2 + caches.indexOf(a)][0] +
+            " • +35 and full health",
         );
         try {
           localStorage.setItem(
@@ -1284,6 +1953,14 @@
         playCollectSFX();
         if (a.k === "rune") {
           p.runes++;
+          if (stage === 3 && p.runes === 1) {
+            sweep(950, 1430, 0.24, 0.17);
+            setTimeout(() => sweep(1210, 860, 0.22, 0.12), 260);
+            once(6);
+            once(67);
+          }
+          if (stage === 0 && a.y > 22 * T) once(8);
+          if (stage === 1 && a.y > 22 * T) once(11);
           if (stage !== 3 && a.y > 22 * T)
             tell(
               [
@@ -1301,7 +1978,7 @@
         }
         if (a.k === "heart") {
           playHealSFX();
-          p.hp = 5;
+          p.hp = maxHP();
         }
         if (a.k === "secret") {
           secret = true;
@@ -1326,6 +2003,7 @@
         if (e.wind > 0) {
           e.wind -= dt;
           if (e.wind <= 0) {
+            if (e.boss && e.k === 4) fire(e.x, e.y - 8, e.d * 160, 0, true);
             e.rush = [0.28, 0.25, 0.5, 0.3][e.k - 4];
             if (e.k === 5)
               for (let du of [-0.19, 0.19])
@@ -1353,7 +2031,7 @@
         } else if (
           e.cd <= 0 &&
           abs(p.y - e.y) < (e.k === 5 ? 75 : 40) &&
-          dist < [47, 180, 135, 150][e.k - 4]
+          dist < [e.boss ? 180 : 47, 180, 135, 150][e.k - 4]
         ) {
           e.wind = 0.55;
           e.d = dir;
@@ -1435,7 +2113,7 @@
         dist < e.w / 2 + (p.combo === 2 ? 57 : 45)
       ) {
         p.hit.add(e);
-        damage(e, p.combo === 2 ? 2 : 1);
+        damage(e, p.combo === 2 ? 2 + Number(pair(1)) : 1);
       }
       if (e.hp > 0 && e.hurt <= 0 && vertical && dist < e.w * 0.39 + 6) hurt();
     }
@@ -1553,9 +2231,7 @@
   ];
   function rumour() {
     for (let i = 0; i < 2; i++) {
-      try {
-        if (localStorage.getItem("alice-cache-" + stage + "-" + i)) continue;
-      } catch {}
+      if (recovered.has(stage * 2 + i)) continue;
       return tales[stage][i];
     }
     return [
@@ -1588,7 +2264,7 @@
     }
     if (y >= 222) {
       if (x < 85) {
-        mapTalk = 4;
+        talk();
         return;
       }
       press("ok");
@@ -1606,27 +2282,31 @@
     } else overview = !overview;
   }
   function overworld(first = false) {
-    if (first && !hollowDone) stage = 3;
+    silence();
+    if (first && !hasRelic(3)) stage = 3;
     state = "map";
     walk = goal = stops[stage];
     autoEnter = false;
     overview = false;
     mapTalk = 0;
     mapNote = "";
-    cacheCount = 0;
-    try {
-      for (let k = 0; k < 4; k++)
-        for (let i = 0; i < 2; i++)
-          if (localStorage.getItem("alice-cache-" + k + "-" + i)) cacheCount++;
-    } catch {}
+    cacheCount = recovered.size;
   }
+  const road = (i) =>
+    "Requires " +
+    gifts[i === 0 ? 3 : i - 1] +
+    " • clear " +
+    names[i === 0 ? 3 : i - 1];
   function choose(i, enter = false) {
-    if (i !== 3 && i > open) {
+    if (locked(i)) {
+      silence();
+      autoEnter = false;
       playNote(113, 0.14);
-      mapNote = "Clear " + names[i - 1] + " to open this road.";
+      mapNote = road(i);
       mapTalk = 3;
       return;
     }
+    silence();
     stage = i;
     goal = stops[i];
     autoEnter = enter;
@@ -1638,8 +2318,9 @@
     mapTalk -= dt;
     if (hit("chart")) overview = !overview;
     if (hit("sword")) {
+      autoEnter = false;
       mapNote = "";
-      mapTalk = mapTalk > 0 ? 0 : 5;
+      talk();
       return;
     }
     let d =
@@ -1647,6 +2328,7 @@
     if (d) {
       const nodes = [0, 3, 7, 16],
         next = nodes[clamp(nodes.indexOf(goal) + d, 0, 3)];
+      silence();
       stage = stops.indexOf(next);
       goal = next;
       autoEnter = false;
@@ -1658,7 +2340,7 @@
       walk += clamp(goal - walk, -dt * 5.8, dt * 5.8);
     }
     if (ok || (autoEnter && walk === goal)) {
-      if (stage !== 3 && stage > open) {
+      if (locked(stage)) {
         choose(stage);
         return;
       }
@@ -1828,29 +2510,31 @@
         x - w / 2 + 7,
         y - 2,
         4,
-        resolved(i) ? cyan : i !== 3 && i > open ? "#858596" : gold,
+        resolved(i) ? cyan : locked(i) ? "#858596" : gold,
       );
       text(label, x + 4, y + 2, 9, stage === i ? gold : white);
     }
     panel(6, 6, 146, 19);
-    text("THE SUNDERED FJORDS", 79, 19, 10, gold);
+    panel(164, 6, 108, 19);
+    text("H • JOURNAL", 218, 19, 10, cyan);
+    text("V • REPLAY STORY", 79, 19, 10, gold);
     panel(376, 6, 99, 19);
     text(overview ? "TAB • CLOSE" : "TAB • WORLD", 425, 19, 10);
     const [speaker, line] = (resolved(stage) ? after : chapters)[stage];
     if (mapTalk > 0 || !overview) {
       panel(10, 214, 460, 49);
-      sprite(village, [8, 8, 9, 9][stage], 34, 255, 36);
+      actor(stage, 16, 220, 36);
       text(mapTalk > 0 ? speaker : titles[stage], 59, 229, 11, gold, "left");
       text("Caches " + cacheCount + "/8", 457, 229, 9, cyan, "right");
       text(
         mapTalk > 0
-          ? mapNote || rumour()
-          : stage !== 3 && stage > open
-            ? "Road closed • finish " + names[stage - 1]
+          ? mapNote || speech?.line || rumour()
+          : locked(stage)
+            ? road(stage)
             : line,
         59,
         243,
-        10,
+        9,
         white,
         "left",
       );
@@ -1858,7 +2542,7 @@
         mapTalk > 0
           ? cacheCount === 8
             ? "Eight lost heirlooms returned. The bells ring for Alice."
-            : "Look for a cracked stone. Cut it to find an heirloom."
+            : rumour()
           : "◀ ▶ TRAVEL    X • TALK    ENTER / TAP • EXPLORE",
         59,
         256,
@@ -1940,7 +2624,7 @@
     text("TAB / TAP TO RETURN", 240, 262, 9);
   }
   function unlocked() {
-    return p.runes === required && !foes.some((e) => e.k === 3 && e.hp > 0);
+    return p.runes === required && claim;
   }
   function update(dt) {
     clock += dt;
@@ -1950,11 +2634,57 @@
       muted ? audioCtx.suspend() : audioCtx.resume();
     }
     let ok = hit("ok") || hit("jump") || hit("sword");
+    const prior = state;
+    progressVoice(dt);
+    if (prior !== state) return;
+    if (state === "book") {
+      if (ok || hit("book") || hit("pause")) book();
+      else if (hit("left")) browse(-1);
+      else if (hit("right")) browse(1);
+      return;
+    }
+    if ((state === "play" || state === "map") && hit("book")) {
+      book();
+      return;
+    }
+    if (state === "lastWords" || state === "encounter") {
+      if (hit("ok") || hit("pause") || hit("jump")) advanceScene();
+      return;
+    }
+    if (state === "intro") {
+      if (hit("pause")) finishIntro();
+      else if (ok) {
+        silence();
+        if (++act > 3) finishIntro();
+        else speak(act);
+      }
+      return;
+    }
+    if (state === "farewell") {
+      if (response && ok) {
+        response = false;
+        knock();
+        speak(14);
+      } else if (answered && ok) {
+        state = "win";
+        playExitSFX();
+      }
+      return;
+    }
     if (state === "title") {
-      if (ok) overworld(true);
+      let seen = false;
+      try {
+        seen = localStorage.getItem("alice-knocks") === "heard";
+      } catch {}
+      if (hit("voice") || (ok && !seen)) prologue();
+      else if (ok) overworld(true);
       return;
     }
     if (state === "map") {
+      if (hit("voice")) {
+        prologue();
+        return;
+      }
       travel(dt, ok);
       return;
     }
@@ -1971,8 +2701,7 @@
         if (state === "dead") level(stage);
         else {
           overworld();
-          mapTalk = 5;
-          mapNote = after[stage][1];
+          talk();
         }
       }
       return;
@@ -1996,6 +2725,18 @@
     notice -= dt;
     move(dt);
     combat(dt);
+    if (state !== "play") return;
+    pipUpdate(dt);
+    meet();
+    if (state !== "play") return;
+    if (stage === 3 && p.y > 12 * T) once(5);
+
+    if (
+      !speech &&
+      p.cut &&
+      foes.some((e) => e.hp > 0 && abs(e.x - p.x) < 55 && abs(e.y - p.y) < 38)
+    )
+      once(17);
     for (let a of fx) {
       a.x += a.v * dt;
       a.y += a.u * dt;
@@ -2020,9 +2761,13 @@
           localStorage.setItem("rootfall-cleared", "yes");
         } catch {}
       } else cleared = Math.max(cleared, stage + 1);
-      open = Math.min(2, cleared);
+      silence();
       state = "win";
-      playExitSFX();
+      if (stage === 2) {
+        state = "lastWords";
+        sequence = [73, 74];
+        advanceScene();
+      } else playExitSFX();
       try {
         localStorage.setItem("valkyrie-r1", JSON.stringify({ cleared }));
       } catch {}
@@ -2620,7 +3365,11 @@
           (e.k % 4) * 4 + f,
           e.x,
           e.y,
-          [40, 43, 47, 78, 43, 39, 47, 42][e.k],
+          e.boss
+            ? e.k === 3
+              ? 78
+              : 65
+            : [40, 43, 47, 78, 43, 39, 47, 42][e.k],
           -e.d,
         );
         g.filter = "none";
@@ -2638,6 +3387,11 @@
       gem(s.x, s.y, 7, c);
       rect(s.x - Math.sign(s.v) * 9, s.y, 3, 2, c);
     }
+    if (drop) gem(drop.x, drop.y - 33 + Math.sin(clock * 6) * 4, 13, gold);
+    let birdY = pip.y + Math.sin(clock * 6) * 3;
+    sprite(beasts, 4 + (Math.floor(clock * 8) % 4), pip.x, birdY, 26, -p.d);
+    rect(pip.x - 5, birdY - 10, 10, 2, gold);
+    rect(pip.x - 7 * p.d, birdY - 9, 3, 5, gold);
     if (p.inv <= 0 || Math.floor(time * 14) % 2) {
       let f = p.dive
         ? 15
@@ -2681,21 +3435,23 @@
       rect(x, y, 8, 2, cyan);
     }
     g.restore();
-    panel(7, 7, 83, 20);
-    for (let i = 0; i < 5; i++) heart(20 + i * 14, 17, p.hp > i);
+    panel(7, 7, 97, 20);
+    for (let i = 0; i < maxHP(); i++) heart(20 + i * 14, 17, p.hp > i);
     panel(346, 7, 127, 20);
     gem(359, 17, 6);
     text(String(stars).padStart(3, "0"), 381, 21, 11);
     gem(413, 17, 7, cyan);
     text(p.runes + " / " + required, 442, 21, 11);
-    let boss = foes.find((e) => e.k === 3 && e.hp > 0 && p.x > 84 * T);
+    let boss = guardian.active && guardian.hp > 0 ? guardian : null;
     if (!boss) {
+      panel(111, 7, 89, 18);
+      text("H • JOURNAL", 155, 19, 9, cyan);
       panel(209, 7, 62, 18);
       text("TAB • MAP", 240, 19, 9, gold);
     }
     if (boss) {
       panel(159, 7, 162, 20);
-      text("FROST KING", 200, 20, 10);
+      text(guardians[stage], 199, 20, 9);
       rect(239, 14, 72, 6, ink);
       rect(239, 14, (72 * boss.hp) / boss.max, 6, cyan);
     }
@@ -2712,7 +3468,9 @@
       hint =
         p.runes < required
           ? "Missing seal • follow the cyan marker"
-          : "Defeat the Frost King";
+          : drop
+            ? "Collect " + gifts[stage]
+            : "Defeat " + guardians[stage];
     let target =
       loot
         .filter((a) => !a.got && a.k === "rune")
@@ -2741,6 +3499,18 @@
     document
       .querySelector("nav")
       .classList.toggle("active", state === "play" || state === "pause");
+    if (state === "book") {
+      journal();
+      return;
+    }
+    if (state === "encounter" || state === "lastWords") {
+      cinematic();
+      return;
+    }
+    if (state === "intro" || state === "farewell") {
+      storyScene();
+      return;
+    }
     if (state === "title") {
       scenery();
       rect(0, 0, W, H, "#13052b28");
@@ -2759,7 +3529,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("THE SHATTERED CROWN", 149, 160, 12);
+      text("TWO KNOCKS  •  R5", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",
@@ -2768,7 +3538,7 @@
         12,
         Math.sin(clock * 4) > 0 ? gold : white,
       );
-      text("ENTER  /  TAP TO START", 149, 235, 9);
+      text("ENTER / TAP TO START    V • STORY", 149, 235, 9);
       return;
     }
     if (state === "map") {
@@ -2780,7 +3550,10 @@
       return;
     }
     scene();
-    if (state === "play") return;
+    if (state === "play") {
+      voiceCaption();
+      return;
+    }
     rect(0, 0, W, H, "#101330aa");
     panel(74, 67, 332, 136);
     const pause = state === "pause",
@@ -2814,9 +3587,10 @@
         ? "X • combo    ↓ X • dive    C • aim & fire"
         : dead
           ? "Hold Z to bounce on foes."
-          : after[stage][1],
+          : gifts[stage] + " • " + power[stage],
       240,
       136,
+      9,
     );
     text(
       pause
@@ -2862,7 +3636,9 @@
       "art/world.png",
       "art/wood.png",
       "art/wild.png",
+      "art/portrait.png",
       "art/village.png",
+      "art/cast.png",
     ].map((src) => {
       const img = new Image();
       img.src = src;
@@ -2870,7 +3646,19 @@
     }),
   )
     .then((images) => {
-      [hero, beasts, sky, hall, ice, world, wood, wild, village] = images;
+      [
+        hero,
+        beasts,
+        sky,
+        hall,
+        ice,
+        world,
+        wood,
+        wild,
+        portrait,
+        village,
+        faces,
+      ] = images;
       requestAnimationFrame(loop);
     })
     .catch((e) => {

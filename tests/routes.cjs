@@ -21,10 +21,18 @@ const ctx = {
 vm.runInNewContext(
   fs.readFileSync("game.js", "utf8").split("Promise.all(")[0] +
     `
-function tick(...keys){keys.push('shot');if(p.cut<.05&&!keys.includes('down')&&!held('sword'))keys.push('sword');
+function tick(...keys){keys.push('shot');if(state==='play'&&p.cut<.05&&!keys.includes('down')&&!held('sword'))keys.push('sword');
  for(let k of keys)if(!held(k))tap.add(k);
  down.clear();for(let k of keys)down.add(k);
  update(STEP);tap.clear();
+ while(state==="encounter"||state==="lastWords"){tap.add("ok");update(STEP);tap.clear()}
+}
+function battle(){
+ assert(guardian.active,'no boss '+stage+' '+p.x/24+' '+p.y/24);
+ for(let i=0;i<1200&&guardian.hp>0&&state==='play';i++){
+  let e=guardian;tick(...(p.d*(e.x-p.x)<0?[e.x<p.x?'left':'right']:[]),...(e.rush>0&&e.k===3?['jump']:[]))
+ }
+ assert(guardian.hp<=0,'guardian '+stage+' hp '+guardian.hp+' '+state);assert(drop||claim);
 }
 function go(x,action='',ticks=0){
  let dest=x*24;for(let i=0;i<550;i++){
@@ -32,13 +40,22 @@ function go(x,action='',ticks=0){
   if(abs(delta)>1.3)keys.push(delta>0?'right':'left');
   if(action&&i<ticks)keys.push(action);
   tick(...keys);
-  if(i>ticks&&abs(delta)<2&&p.ground&&abs(p.v)<3||state==='win')break;
+  if(i>ticks&&abs(delta)<2&&p.ground&&abs(p.v)<3||state==='win'||state==='farewell')break;
   if(i===549)throw Error([stage,'target',x,'stuck',p.x/24,p.y/24,p.runes,state].join(' '))
  }
 }
 function up(x,y){go(x);for(let i=0;i<330&&p.y>y*24;i++)tick('up');tick();assert(Math.abs(p.y-y*24)<2,'chain '+x+' at '+p.y/24)}
 function leap(x){go(x,'vault',45)}
+level(3);
+if(!combatEnabled){spikes=[];foes=[]}
+descend(19.5,17);go(4);leap(2);assert.equal(p.runes,1);
+descend(26.5,25);go(33);leap(39);go(41);leap(43);assert.equal(p.runes,2);
+go(37);leap(32);descend(14.5,33);descend(23.5,41);descend(35.5,49);
+go(31);leap(26);leap(23);assert.equal(p.runes,3);
+go(27);leap(32);go(39);tick('up');tick();assert(abs(p.y-240)<1);
+battle();go(44.5);assert.equal(state,'win');console.log(names[3],'all seals, door and exit OK');
 for(let n=0;n<3;n++){
+ assert(!locked(n));
  level(n);
  for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),'blocked chain '+n+' '+r.x/24)
  if (!combatEnabled) {foes=[];spikes=[];}
@@ -56,7 +73,7 @@ for(let n=0;n<3;n++){
  if(n===1){up(72,13);go(68);up(80,9)}
  if(n===2){up(74,14);go(80);up(68,10)}
  assert.equal(p.runes,4);
- go(89);for(let i=0;i<110;i++)tick('down');if(combatEnabled&&n===2){for(let i=0;i<1200&&foes.find(e=>e.k===3).hp>0;i++){let e=foes.find(e=>e.k===3);tick(...(p.d*(e.x-p.x)<0?[e.x<p.x?'left':'right']:[]),...(e.rush>0?['jump']:[]))}}go(97);assert.equal(state,'win');
+ go(89);for(let i=0;i<200&&p.y<456;i++)tick('down');battle();go(97);if(n===2){assert.equal(state,'farewell');for(let i=0;i<580;i++)tick();assert(response);tick('ok');for(let i=0;i<580;i++)tick();assert(answered);tick('ok')}assert.equal(state,'win');
  console.log(names[n],'all seals to exit OK')
 }
 function descend(x,y){
@@ -64,17 +81,9 @@ function descend(x,y){
  for(let i=0;i<400&&p.y<y*24;i++)tick('down');
  tick();assert(abs(p.y-y*24)<3,'descent '+x+' stopped at '+p.y/24)
 }
-level(3);
-if(!combatEnabled){spikes=[];foes=[]}
-descend(19.5,17);go(4);leap(2);assert.equal(p.runes,1);
-descend(26.5,25);go(33);leap(39);go(41);leap(43);assert.equal(p.runes,2);
-go(37);leap(32);descend(14.5,33);descend(23.5,41);descend(35.5,49);
-go(31);leap(26);leap(23);assert.equal(p.runes,3);
-go(27);leap(32);go(39);tick('up');tick();assert(abs(p.y-240)<1);
-go(44.5);assert.equal(state,'win');console.log(names[3],'all seals, door and exit OK');
 // Check all secret interactions independently, including no double reward.
 for(let n=0;n<4;n++){
- level(n);foes=[];spikes=[];
+ recovered.delete(2*n);recovered.delete(2*n+1);level(n);foes=[];spikes=[];
  assert.equal(caches.length,2);
  for(const a of caches){
   Object.assign(p,{x:a.x-19,y:a.y,d:1,cut:0,u:0,v:0,rope:null,ground:null});
@@ -85,11 +94,22 @@ for(let n=0;n<4;n++){
  assert.equal(found,2);
 }
 console.log('8 cache interactions OK');
-open=0;stage=3;overworld();
-choose(1,true);assert.equal(stage,3);
+assert.equal(recovered.size,8);assert.equal(maxHP(),6);
+cleared=0;hollowDone=false;stage=3;overworld();
+choose(0,true);assert.equal(stage,3);hollowDone=true;choose(1,true);assert.equal(stage,3);
 choose(0,true);for(let i=0;i<80;i++)travel(STEP,false);
 assert.equal(stage,0);assert.equal(state,'play');
 console.log('Overworld travel and locks OK');
+assert.equal(found,2);assert(caches.every(a=>a.open));
+book();browse(1);assert.equal(speech.bank,'cast0');book();assert.equal(state,'play');
+foes=[];spikes=[];down.clear();tap.clear();
+p.hp=2;tick();assert.equal(p.hp,5);p.hp=2;tick();assert.equal(p.hp,2);
+tick('jump');for(let i=0;i<26;i++)tick();tick('jump');assert(!p.air&&p.u< -330);
+tick();tick('jump');assert(p.u> -355);
+cleared=2;p.u=280;tick('jump');assert.equal(p.u,65);
+p.bolt=0;tick();assert.equal(p.bolt,.34);
+assert(!locked(2));cleared=1;assert(locked(2));assert(!locked(1));
+console.log('Journal, saved caches, Pip, double jump, glide and star cooldown OK');
 })();`,
   ctx,
 );
