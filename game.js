@@ -272,6 +272,362 @@
       size,
     );
   }
+  // Side rooms borrow the stage physics and keep the main route frozen.
+  const echoes = new Set();
+  try {
+    for (let n of order)
+      if (localStorage.getItem("fjord-echo-" + n) === "1") echoes.add(n);
+  } catch {}
+  const vaults = [
+    [
+      "The Broken Aqueduct",
+      "Forge Wings",
+      "Launch with Z or LEAP, then hold jump to glide across.",
+      "Gullwind",
+      "Longer grace after leaving a ledge",
+      "Pip, you stole my blue ribbon again. Tie it to the far rail this time. Alice always looks for a scrap of sky when she’s afraid to jump.",
+    ],
+    [
+      "The Bell Foundry",
+      "Dawn Crown",
+      "Strike the bells in the order stamped above.",
+      "Ember Edge",
+      "Stronger finishing blows",
+      "Ylva let me stamp our tune into the mould. One day when the whole harbour rings the hour, Alice will hear us practising on the pots.",
+    ],
+    [
+      "The Last Crossing",
+      "Three other letters and Dawn Crown",
+      "Our old code. Are you there? Then answer.",
+      "Home Light",
+      "Pip can rescue you twice per visit",
+      "You always waited for my answer. This time I waited for yours. I heard you, Alice. There’s warm bread on the other side, and someone saved me a window seat.",
+    ],
+    [
+      "The Lantern Loft",
+      "Tide Lantern",
+      "Light both lamps with stars before either fades.",
+      "Lamplight",
+      "Faster star throws",
+      "I left two lamps burning. One for the boats going out, one for the boats coming back. Tell Liv I know it costs oil. I’ll pay her when I get home.",
+    ],
+  ];
+  const ready = (n) =>
+    n === 2
+      ? hasRelic(2) && [3, 0, 1].every((i) => echoes.has(i))
+      : hasRelic([1, 2, 2, 0][n]);
+  const threshold = () => (stage === 3 ? 240 : 432);
+  const atVault = () => abs(p.x - 33) < 31 && abs(p.y - threshold()) < 9;
+  let chamber = null;
+  function enterVault() {
+    if (!ready(stage)) {
+      tell("Return with " + vaults[stage][1]);
+      return;
+    }
+    silence();
+    const original = [
+      stars,
+      doors,
+      beacons,
+      rooms,
+      p,
+      land,
+      ropes,
+      foes,
+      loot,
+      shots,
+      fx,
+      cam,
+      gate,
+      spawn,
+      spikes,
+      signs,
+      caches,
+      worldW,
+      worldH,
+      pip,
+      time,
+    ];
+    chamber = {
+      first: !echoes.has(stage),
+      restore() {
+        [
+          stars,
+          doors,
+          beacons,
+          rooms,
+          p,
+          land,
+          ropes,
+          foes,
+          loot,
+          shots,
+          fx,
+          cam,
+          gate,
+          spawn,
+          spikes,
+          signs,
+          caches,
+          worldW,
+          worldH,
+          pip,
+          time,
+        ] = original;
+        p.inv = 1;
+        p.v = 0;
+        chamber = null;
+        notice = 0;
+        silence();
+      },
+      lit: [0, 0],
+      step: 0,
+      solved: false,
+    };
+    doors = [];
+    beacons = [];
+    rooms = [];
+    land = [];
+    ropes = [];
+    foes = [];
+    loot = [];
+    shots = [];
+    fx = [];
+    spikes = [];
+    signs = [];
+    caches = [];
+    worldW = 30 * T;
+    worldH = 16 * T;
+    notice = 0;
+    function shelf(x, y, w, one = false) {
+      land.push({
+        x: x * T,
+        y: y * T,
+        w: w * T,
+        h: one ? 10 : (16 - y) * T,
+        one,
+      });
+    }
+    let y = stage === 0 ? 10 : 13;
+    spawn = { x: 2 * T, y: y * T };
+    gate = { x: 28 * T, y: 13 * T };
+    if (stage === 0) {
+      shelf(0, 10, 6);
+      shelf(22, 13, 8);
+      for (let j = 0; j < 13; j++)
+        loot.push({ x: (6 + j * 1.3) * T, y: (5.5 + j * 0.52) * T, k: "star" });
+    } else {
+      shelf(0, 13, 30);
+      if (stage === 3) {
+        shelf(7, 10, 6, true);
+      }
+      if (stage === 1) {
+        shelf(7, 10, 4, true);
+        shelf(13, 9.8, 4, true);
+        shelf(19, 10, 4, true);
+      }
+      if (stage === 2) {
+        shelf(6, 10, 4, true);
+        shelf(16, 10, 4, true);
+      }
+    }
+    p = {
+      ...p,
+      ...spawn,
+      v: 0,
+      u: 0,
+      rope: null,
+      ground: land[0],
+      d: 1,
+      cut: 0,
+      dive: false,
+      vault: false,
+      queue: 0,
+      bolt: 0,
+      buffer: 0,
+      chain: 0,
+      drop: 0,
+    };
+    pip = { ...pip, x: p.x, y: p.y - 40 };
+    cam = { x: 0, y: worldH - H };
+    chamber.nodes =
+      stage === 3
+        ? [
+            [5, 10],
+            [15, 10],
+          ]
+        : stage === 1
+          ? [
+              [9, 10],
+              [15, 9.8],
+              [21, 10],
+            ]
+          : [
+              [8, 10],
+              [18, 10],
+            ];
+    chamber.code = stage === 1 ? [1, 0, 2, 1] : [0, 0, 1];
+    playCheckpointSFX();
+  }
+  function solveVault() {
+    chamber.solved = true;
+    burst(gate.x, gate.y - 30, gold, 22);
+    playCheckpointSFX();
+    tell("A letter from Finn • go right");
+  }
+  function vaultTick(dt) {
+    const c = chamber;
+    if (stage === 0) {
+      if (p.y > worldH - 4) {
+        Object.assign(p, spawn, {
+          u: 0,
+          v: 0,
+          ground: land[0],
+          air: true,
+          dive: false,
+          vault: false,
+        });
+        cam.x = 0;
+        cam.y = worldH - H;
+        pip.x = p.x;
+        pip.y = p.y - 40;
+        tell("Try a running leap • jump again at the top");
+        return;
+      }
+      if (p.ground === land[1] && !c.solved) solveVault();
+    } else if (!c.solved) {
+      c.nodes.forEach(([x, y], i) => {
+        let dx = x * T - p.x,
+          dy = y * T - p.y;
+        if (stage === 3) {
+          c.lit[i] = Math.max(0, c.lit[i] - dt);
+          for (let s of shots)
+            if (
+              s.life > 0 &&
+              abs(s.x - x * T) < 13 &&
+              abs(s.y - y * T + 17) < 14
+            ) {
+              c.lit[i] = 1.65;
+              s.life = 0;
+              burst(s.x, s.y, cyan);
+              playNote(560 + i * 220, 0.15);
+            }
+        } else if (
+          p.cut > 0.05 &&
+          !p.hit.has(c) &&
+          abs(dx) < 48 &&
+          dx * p.d >= -9 &&
+          abs(dy) < 24
+        ) {
+          p.hit.add(c);
+          knock();
+          burst(x * T, y * T - 20, gold);
+          playNote([392, 523, 659][i], 0.32);
+          if (i === c.code[c.step]) c.step++;
+          else {
+            c.step = 0;
+            tell("A sour note • start again");
+          }
+        }
+      });
+      if (stage === 3 ? c.lit.every((v) => v > 0) : c.step === c.code.length)
+        solveVault();
+    }
+    if (c.solved && abs(p.x - gate.x) < 22 && abs(p.y - gate.y) < 32) {
+      echoes.add(stage);
+      try {
+        localStorage.setItem("fjord-echo-" + stage, "1");
+      } catch {}
+      playExitSFX();
+      state = "letter";
+      silence();
+    }
+  }
+  function vaultHint() {
+    if (chamber.solved) return "Finn’s letter • far right";
+    if (abs(p.x - spawn.x) < 30 && abs(p.y - spawn.y) < 16)
+      return "↑ Leave • " + vaults[stage][2];
+    if (stage === 1) return "Strike with X • II   I   III   II";
+    if (stage === 2) return "X • Two knocks to ask. One to answer.";
+    return vaults[stage][2];
+  }
+  function vaultDraw() {
+    const c = chamber;
+    arch(spawn.x, spawn.y, true);
+    if (stage !== 0)
+      c.nodes.forEach(([a, b], i) => {
+        let x = a * T,
+          y = b * T;
+        const glow = stage === 3 ? c.lit[i] > 0 : c.code[c.step - 1] === i;
+        for (let j = y - 46; j > 0; j -= 7) {
+          rect(x - 2, j, 4, 6, ink);
+          rect(x - 1, j, 2, 4, "#b59175");
+        }
+        rect(x - 15, y - 43, 30, 4, gold);
+        rect(x - 3, y - 39, 6, 6, gold);
+        rect(x - 10, y - 34, 20, 23, ink);
+        rect(x - 8, y - 32, 16, 20, glow ? cyan : "#94512f");
+        if (stage === 3) {
+          gem(x, y - 22, 7, glow ? white : gold);
+          rect(x - 15, y - 53, 30, 4, ink);
+          rect(x - 15, y - 53, (30 * c.lit[i]) / 1.65, 4, cyan);
+        } else {
+          rect(x - 13, y - 13, 26, 4, gold);
+          gem(x, y - 6, 4);
+          text(
+            stage === 1 ? ["I", "II", "III"][i] : ["ASK", "ANSWER"][i],
+            x,
+            y - 50,
+            10,
+            white,
+          );
+        }
+      });
+    if (c.solved) {
+      let x = gate.x,
+        y = gate.y - 32 + Math.sin(clock * 4) * 3;
+      rect(x - 13, y - 8, 26, 16, ink);
+      rect(x - 11, y - 6, 22, 12, white);
+      poly("#cf9c62", x - 11, y - 6, x + 11, y - 6, x, y + 2);
+      gem(x, y, 4, "#a32a45");
+    } else {
+      for (let i = 0; i < 5; i++)
+        rect(gate.x - 12 + i * 6, gate.y - 42, 3, 42, "#776188");
+    }
+  }
+  function letter(n) {
+    const [title, need, tip, gift, effect, body] = vaults[n],
+      got = echoes.has(n);
+    actor(4, 28, 55, 93);
+    text(names[n], 137, 65, 10, cyan, "left");
+    text(title, 137, 86, 16, gold, "left", "Georgia");
+    printLines(
+      got ? "“" + body + "”" : ready(n) ? tip : "Return with " + need + ".",
+      137,
+      104,
+      303,
+      10,
+    );
+    text(
+      got
+        ? "FINN  •  " + gift + "  •  " + effect
+        : "Look left of your starting point. Press ↑ at the arch.",
+      240,
+      190,
+      10,
+      gold,
+    );
+    text(
+      got && n === 2
+        ? "Pip folds the letter. For once, he has nothing to say."
+        : "Letters found  •  " + echoes.size + " / 4",
+      240,
+      209,
+      9,
+      cyan,
+    );
+  }
+
   function talk() {
     mapNote = "";
     mapTalk = 6.3;
@@ -289,15 +645,16 @@
   }
   function browse(d) {
     silence();
-    page = (page + d + 9) % 9;
-    if (page && recovered.has(page - 1))
+    page = (page + d + 13) % 13;
+    if (page && page <= 8 && recovered.has(page - 1))
       speak(keyOf((page - 1) >> 1, 1 + ((page - 1) % 2)));
   }
   function journal() {
     rect(0, 0, W, H, "#0c132c");
     panel(13, 10, 454, 250);
     text("THE FJORD CHRONICLE", 240, 33, 15, gold);
-    if (!page) {
+    if (page > 8) letter(order[page - 9]);
+    else if (!page) {
       text(
         "RELICS   •   " + order.filter(hasRelic).length + " / 4",
         240,
@@ -321,7 +678,9 @@
       text(
         "Heirlooms " +
           recovered.size +
-          "/8   •   Find both keepsakes to earn a family gift.",
+          "/8   •   Letters " +
+          echoes.size +
+          "/4   •   ◀ Read letters",
         240,
         209,
         10,
@@ -352,7 +711,7 @@
       );
     }
     text(
-      "◀ PREV        " + (page + 1) + " / 9        NEXT ▶",
+      "◀ PREV        " + (page + 1) + " / 13        NEXT ▶",
       240,
       232,
       11,
@@ -445,7 +804,7 @@
     )
       once(66);
     if (p.hp > 0 && p.hp <= 2 && pip.aid) {
-      pip.aid = false;
+      pip.aid--;
       p.hp = Math.min(maxHP(), p.hp + (pair(3) ? 3 : 2));
       burst(p.x, p.y - 12, cyan);
       playHealSFX();
@@ -952,6 +1311,7 @@
     notice = 2;
   }
   function level(n) {
+    chamber = null;
     stage = n;
     worldW = n === 3 ? 46 * T : 2400;
     worldH = n === 3 ? 52 * T : 59 * T;
@@ -1609,7 +1969,7 @@
       bolt: 0,
       runes: 0,
     };
-    pip = { x: p.x, y: p.y - 40, aid: true };
+    pip = { x: p.x, y: p.y - 40, aid: echoes.has(2) ? 2 : 1 };
     drop = null;
     claim = false;
     mob(
@@ -1739,7 +2099,7 @@
     if (hit("jump")) p.buffer = 0.13;
     if (hit("sword")) p.queue = 0.15;
     if (p.ground || p.rope) p.air = true;
-    if (p.ground) p.coyote = 0.095;
+    if (p.ground) p.coyote = echoes.has(0) ? 0.165 : 0.095;
     if (
       hit("jump") &&
       p.air &&
@@ -1888,7 +2248,7 @@
       }
     }
     if (held("shot") && !p.bolt) {
-      p.bolt = hasRelic(0) ? 0.34 : 0.52;
+      p.bolt = echoes.has(3) ? 0.245 : hasRelic(0) ? 0.34 : 0.52;
       fire(p.x, p.y - 17, dy ? 0 : p.d * 335, dy * 335);
       sweep(1400, 240, 0.26, 0.22);
     }
@@ -2113,7 +2473,10 @@
         dist < e.w / 2 + (p.combo === 2 ? 57 : 45)
       ) {
         p.hit.add(e);
-        damage(e, p.combo === 2 ? 2 + Number(pair(1)) : 1);
+        damage(
+          e,
+          p.combo === 2 ? 2 + Number(pair(1)) + Number(echoes.has(1)) : 1,
+        );
       }
       if (e.hp > 0 && e.hurt <= 0 && vertical && dist < e.w * 0.39 + 6) hurt();
     }
@@ -2282,6 +2645,7 @@
     } else overview = !overview;
   }
   function overworld(first = false) {
+    chamber = null;
     silence();
     if (first && !hasRelic(3)) stage = 3;
     state = "map";
@@ -2518,6 +2882,8 @@
     panel(164, 6, 108, 19);
     text("H • JOURNAL", 218, 19, 10, cyan);
     text("V • REPLAY STORY", 79, 19, 10, gold);
+    panel(280, 6, 88, 19);
+    text("Letters " + echoes.size + "/4", 324, 19, 10, gold);
     panel(376, 6, 99, 19);
     text(overview ? "TAB • CLOSE" : "TAB • WORLD", 425, 19, 10);
     const [speaker, line] = (resolved(stage) ? after : chapters)[stage];
@@ -2531,7 +2897,9 @@
           ? mapNote || speech?.line || rumour()
           : locked(stage)
             ? road(stage)
-            : line,
+            : ready(stage) && !echoes.has(stage)
+              ? vaults[stage][0] + " • open left of the start"
+              : line,
         59,
         243,
         9,
@@ -2553,6 +2921,31 @@
     }
   }
   function drawChart() {
+    if (chamber) {
+      rect(0, 0, W, H, ink);
+      panel(18, 30, 444, 210);
+      text(vaults[stage][0], 240, 66, 17, gold);
+      printLines(
+        [
+          "Use a running wing leap. Press jump again as you reach the peak, then hold it until you land on the opposite bank.",
+          "Climb the platforms. Face a bell and strike with your sword. Read the marks from left to right. II, I, III, II.",
+          "Strike the asking bell twice. Cross to the answering bell and strike once.",
+          "Stand on the middle shelf between the lanterns. Fire a star left, turn, then fire right before the light fades.",
+        ][stage],
+        52,
+        100,
+        380,
+        12,
+      );
+      text(
+        "↑ at the entrance to leave    •    TAB / TAP to return",
+        240,
+        211,
+        10,
+        cyan,
+      );
+      return;
+    }
     rect(0, 0, W, H, "#090e24f5");
     let scale = Math.min(424 / worldW, 208 / worldH);
     const dense = stage === 3,
@@ -2624,6 +3017,7 @@
     text("TAB / TAP TO RETURN", 240, 262, 9);
   }
   function unlocked() {
+    if (chamber) return chamber.solved;
     return p.runes === required && claim;
   }
   function update(dt) {
@@ -2637,6 +3031,16 @@
     const prior = state;
     progressVoice(dt);
     if (prior !== state) return;
+    if (state === "letter") {
+      if (ok || hit("pause")) {
+        const first = chamber.first;
+        chamber.restore();
+        state = "play";
+        if (first && stage === 2) pip.aid = Math.max(2, pip.aid);
+        tell(vaults[stage][3] + " • " + vaults[stage][4]);
+      }
+      return;
+    }
     if (state === "book") {
       if (ok || hit("book") || hit("pause")) book();
       else if (hit("left")) browse(-1);
@@ -2723,13 +3127,24 @@
     time += dt;
     shake = Math.max(0, shake - dt * 29);
     notice -= dt;
+    if (hit("up")) {
+      if (chamber && abs(p.x - spawn.x) < 30 && abs(p.y - spawn.y) < 16) {
+        chamber.restore();
+        return;
+      }
+      if (!chamber && atVault()) {
+        enterVault();
+        return;
+      }
+    }
     move(dt);
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    meet();
+    if (chamber) vaultTick(dt);
+    else meet();
     if (state !== "play") return;
-    if (stage === 3 && p.y > 12 * T) once(5);
+    if (!chamber && stage === 3 && p.y > 12 * T) once(5);
 
     if (
       !speech &&
@@ -2750,6 +3165,7 @@
       dt *
       7;
     if (
+      !chamber &&
       state === "play" &&
       abs(p.x - gate.x) < 18 &&
       abs(p.y - gate.y) < 42 &&
@@ -3176,7 +3592,27 @@
     g.restore();
   }
   function scene() {
-    if (stage === 3) {
+    if (chamber) {
+      g.drawImage(
+        [sky, hall, ice, wood][stage],
+        -round(cam.x * 0.2),
+        -round(cam.y * 0.13),
+        544,
+        315,
+      );
+      rect(
+        0,
+        0,
+        W,
+        H,
+        ["#06113665", "#21103280", "#06264580", "#0e102985"][stage],
+      );
+      for (let j = 0; j < 28; j++) {
+        let x = (j * 97 + clock * 9) % 480,
+          y = 270 - ((clock * 19 + j * 71) % 270);
+        rect(x, y, 2, 2, j % 2 ? gold : cyan);
+      }
+    } else if (stage === 3) {
       rect(0, 0, W, H, ink);
       if (cam.y < 12 * T)
         g.drawImage(wood, -round(cam.x * 0.14), -round(cam.y), 578, 326);
@@ -3237,7 +3673,7 @@
       -round(cam.x) + round((Math.random() - 0.5) * shake),
       -round(cam.y),
     );
-    district();
+    if (!chamber) district();
     for (let r of rooms) {
       if (r.y + r.h < cam.y || r.x > cam.x + 480 || r.x + r.w < cam.x) continue;
       g.save();
@@ -3302,6 +3738,13 @@
       if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
     }
     arch(gate.x, gate.y, unlocked());
+    if (chamber) vaultDraw();
+    else {
+      arch(33, threshold(), ready(stage));
+      gem(33, threshold() - 54, 6, echoes.has(stage) ? gold : "#ef91ff");
+      if (ready(stage))
+        text("↑", 33, threshold() - 71 + Math.sin(time * 4) * 3, 13, gold);
+    }
     for (let a of doors) {
       rect(a.x - 13, a.y - 37, 26, 37, ink);
       rect(a.x - 10, a.y - 33, 20, 33, "#955337");
@@ -3442,7 +3885,7 @@
     text(String(stars).padStart(3, "0"), 381, 21, 11);
     gem(413, 17, 7, cyan);
     text(p.runes + " / " + required, 442, 21, 11);
-    let boss = guardian.active && guardian.hp > 0 ? guardian : null;
+    let boss = !chamber && guardian.active && guardian.hp > 0 ? guardian : null;
     if (!boss) {
       panel(111, 7, 89, 18);
       text("H • JOURNAL", 155, 19, 9, cyan);
@@ -3454,6 +3897,23 @@
       text(guardians[stage], 199, 20, 9);
       rect(239, 14, 72, 6, ink);
       rect(239, 14, (72 * boss.hp) / boss.max, 6, cyan);
+    }
+    if (chamber) {
+      panel(102, 32, 276, 21);
+      text(
+        vaults[stage][0] +
+          ([1, 2].includes(stage)
+            ? "   •   " + chamber.step + "/" + chamber.code.length
+            : ""),
+        240,
+        46,
+        11,
+        gold,
+      );
+      let msg = notice > 0 ? message : vaultHint();
+      panel(5, 236, 470, 23);
+      text(msg, 240, 251, 10, white);
+      return;
     }
     let hint = signs.find((a) => abs(p.x - a.x) < 46 && abs(p.y - a.y) < 36)?.s;
     if (
@@ -3482,6 +3942,13 @@
         y = clamp(ty, 40, 230);
       gem(x, y, 6, target === gate ? gold : cyan);
     }
+    if (atVault()) {
+      hint = ready(stage)
+        ? "↑ " +
+          vaults[stage][0] +
+          (echoes.has(stage) ? " • letter found" : " • enter")
+        : "Sealed • return with " + vaults[stage][1];
+    }
     if (hint && navigator.maxTouchPoints)
       hint = hint
         .replace("Space • jump    X • cut", "JUMP    CUT")
@@ -3499,6 +3966,14 @@
     document
       .querySelector("nav")
       .classList.toggle("active", state === "play" || state === "pause");
+    if (state === "letter") {
+      rect(0, 0, W, H, ink);
+      panel(13, 10, 454, 250);
+      text("A LETTER FROM FINN", 240, 34, 15, gold);
+      letter(stage);
+      text("ENTER / TAP TO RETURN", 240, 242, 10, cyan);
+      return;
+    }
     if (state === "book") {
       journal();
       return;
@@ -3529,7 +4004,7 @@
       g.fillText("ALICE", 149, 101);
       panel(35, 111, 228, 30);
       text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("TWO KNOCKS  •  R5", 149, 160, 12);
+      text("THE WAY HOME  •  R6", 149, 160, 12);
       panel(69, 190, 160, 27);
       text(
         "▶  BEGIN JOURNEY",

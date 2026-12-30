@@ -110,6 +110,44 @@ cleared=2;p.u=280;tick('jump');assert.equal(p.u,65);
 p.bolt=0;tick();assert.equal(p.bolt,.34);
 assert(!locked(2));cleared=1;assert(locked(2));assert(!locked(1));
 console.log('Journal, saved caches, Pip, double jump, glide and star cooldown OK');
+function input(...keys){
+ for(let k of keys)if(!held(k))tap.add(k);
+ down.clear();for(let k of keys)down.add(k);update(STEP);tap.clear()
+}
+function hop(x){input("vault");walkTo(x)}
+function walkTo(x){
+ for(let i=0;i<700&&state==="play";i++){
+ let d=x*T-p.x;input(...(abs(d)>1.5?[d>0?'right':'left']:[]));
+ if(abs(d)<2&&p.ground&&abs(p.v)<3)break;
+ }
+}
+function strike(){input("sword");for(let i=0;i<50;i++)input()}
+function startRoom(n){
+ level(n);walkTo(1.4);input("up");input();assert(chamber,"enter "+n)
+}
+function finishRoom(){
+ assert(chamber.solved,"unsolved "+stage);
+ walkTo(28);assert.equal(state,"letter");input("ok");assert.equal(state,"play");assert(!chamber);assert(echoes.has(stage))
+}
+cleared=0;hollowDone=false;
+level(3);walkTo(1.4);input("up");assert(!chamber);
+cleared=3;hollowDone=true;assert(!ready(2));
+startRoom(3);input("up");assert(!chamber);
+let old=foes;input();input("up");input();
+hop(9);assert.equal(p.y,240);input("left");input("shot");for(let i=0;i<230;i++)input();assert(!chamber.solved);
+input("shot");input("right");for(let i=0;i<65;i++)input();input("shot");for(let i=0;i<65;i++)input();
+finishRoom();assert.equal(foes,old);
+recovered.delete(4);startRoom(0);for(let i=0;i<160;i++)input("right");assert(p.x<6*T);
+walkTo(4);for(let i=0;i<27;i++)input("right");
+for(let i=0;i<62;i++)input("right","vault");
+for(let i=0;i<730&&!chamber.solved;i++)input("right","jump");
+finishRoom();
+startRoom(1);hop(8);strike();assert.equal(chamber.step,0);hop(15);strike();assert.equal(chamber.step,1);
+hop(9);strike();assert.equal(chamber.step,2);
+hop(15);hop(21);strike();assert.equal(chamber.step,3);hop(15);strike();finishRoom();
+startRoom(2);hop(8);strike();strike();walkTo(12);hop(18);strike();finishRoom();
+assert.equal(echoes.size,4);level(3);assert.equal(pip.aid,2);
+console.log("All four letters, trial resets, gates, return and final rescue bonus OK");
 })();`,
   ctx,
 );
