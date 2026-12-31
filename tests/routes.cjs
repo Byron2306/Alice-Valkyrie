@@ -356,6 +356,54 @@ devices[0].on=true;input();assert(Math.abs(p.x-x0)<.001);D.wear=-1;input();asser
 input("right","jump");assert(p.kick>0&&p.v>300);
 assert(!unlocked());input("pause");input();input("up");assert.equal(state,"sea");
 console.log("Flow reversal, Siren’s Eye resistance, kick, exit lock and return OK");
+// The homeland must be traversable with a starter loadout.
+D.skills=[];D.stats=[0,0,0,0];D.weapon=0;D.armour=8;D.wear=-1;cleared=0;echoes.clear();recovered.clear();hollowDone=false;
+input("home");input();assert.equal(state,"chat");input("ok");input();assert.equal(state,"home");
+homeIndex=2;homeEnter();assert.equal(state,"home");
+for(homeIndex=0;homeIndex<3;homeIndex++){
+ homeEnter();input("ok");input();assert.equal(region,homeIndex+9);
+ if(!combatEnabled){foes=[];spikes=[]}
+ for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+region+" "+r.x/T+" "+r.y/T);
+ assert(!taskMet());
+ if(region===9){
+ chain(9,17);chain(23,25);chain(36,33);chain(42,41);walkWood(43);input("sword");input();assert(kinReady());
+ chain(34,49);chain(26,57);chain(38,65)
+ }
+ if(region===10){
+ chain(15,65);chain(21,57);chain(33,49);chain(24,41);chain(16,33);chain(6,25);chain(11,17);chain(5,9);walkWood(19)
+ }
+ if(region===11){
+ chain(12,17);chain(22,25);chain(14,33);chain(26,41);chain(11,49);chain(4,57);chain(16,65);walkWood(6);
+ input("spell0");input();assert.equal(kin.step,0);
+ for(let i of [1,0,2,1]){
+  for(let t=0;t<800&&(battle.cool[i]>0||battle.mana<runeCost(i));t++)input();
+  input("spell"+i);input()
+ }
+ assert(kinReady());chain(24,73);chain(35,81)
+ }
+ assert(taskMet());walkWood(44);assert.equal(state,'chat');input("ok");input();
+ for(let i=0;i<2100&&guardian.hp>0&&state==="play";i++){
+ let dx=guardian.x-p.x;tick(...(dx*p.d<0?[dx>0?"right":"left"]:[]),...(i%180===10?["spell2"]:[]),...(i%60===22?["spell0"]:[]))}
+ assert(guardian.hp<=0&&state==="play","boss "+homeIndex+" "+state+" "+guardian.hp);
+ walkWood(47);assert.equal(state,'chat');for(let i=0;i<4&&state==="chat";i++){input("ok");input()}
+ assert.equal(state,'home');assert.equal(line.done,homeIndex+1);console.log(towns[region<0?9+homeIndex:region],"objective, boss and story OK")
+}
+arena();target=dummy(47);second=dummy(110);input("runes");input();assert.equal(state,"runes");input("spell1");input();
+assert(target.chill>0);let lastHP=target.hp;for(let k=0;k<10;k++)input();input("spell2");input();assert(lastHP-target.hp>=11&&second.hp<60);for(let k=0;k<10;k++)input();battle.fury=100;p.hp=1;input("spell3");input();assert(p.hp>=3&&battle.dawn>0&&battle.fury===0);
+console.log("Ice, chain shatter, rune menu and fury OK")
+// Optional relics cannot lock an exit, and optional stations can be skipped.
+for(let n of [0,1,2,3]){
+ level(n);assert.equal(taskMet(),n===2);for(let a of loot)if(questItem(a))a.got=true;
+ assert(taskMet());claim=true;assert(unlocked());assert.equal(p.runes,0)
+}
+for(let [r,steps] of [[0,[1]],[1,[0,1,2]],[2,[1]],[3,[0,2]],[4,[2]],[5,[0]],[6,[]],[7,[2]],[8,[1,2]]]){
+ level(3,r);
+ for(let k of steps){assert(!taskMet());devices[k].on=true;p.runes++}
+ assert(taskMet());assert(!unlocked());claim=true;assert(unlocked())
+}
+arena();target=dummy(44);input("spell0");assert.equal(shots.filter(s=>s.flame).length,5);
+for(let i=0;i<50;i++)input();assert.equal(target.hp,56);
+console.log("Alternative gates, optional relics and spear damage cap OK")
 })();`,
   ctx,
 );

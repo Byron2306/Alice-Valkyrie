@@ -734,13 +734,7 @@
     text("H / ENTER / TAP CENTRE TO RETURN", 240, 249, 9);
   }
   function meet() {
-    if (
-      !guardian ||
-      guardian.active ||
-      guardian.hp <= 0 ||
-      p.runes !== required
-    )
-      return;
+    if (!guardian || guardian.active || guardian.hp <= 0 || !taskMet()) return;
     if (abs(p.x - gate.x) > 205 || abs(p.y - gate.y) > 65) return;
     foes.push(guardian);
     guardian.active = true;
@@ -1165,6 +1159,12 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyJ: "home",
+    KeyL: "runes",
+    Digit1: "spell0",
+    Digit2: "spell1",
+    Digit3: "spell2",
+    Digit4: "spell3",
     KeyK: "skills",
     KeyQ: "guard",
     KeyE: "dash",
@@ -1199,7 +1199,8 @@
   };
   function press(k) {
     const firstListen = !audioCtx && state === "title" && k === "sound";
-    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) initAudio();
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext))
+      initAudio();
     if (firstListen) {
       audioCtx?.resume();
       return;
@@ -1286,6 +1287,7 @@
       down.delete(key);
       return;
     }
+    if (eTap(x, y)) return;
     if (seaTap(x, y)) return;
     if (emberTap(x, y)) return;
     if (skillTap(x, y)) return;
@@ -1348,7 +1350,6 @@
     spawn,
     spikes,
     signs,
-    required,
     freeze,
     shake,
     message,
@@ -1389,6 +1390,9 @@
     "Keelgrave Reef",
     "The Drowned Choir",
     "Lantern Trench",
+    "Hearth of Exiles",
+    "The Skyroad",
+    "Hall of Names",
   ];
   const bosses = [
     "Briarjaw",
@@ -1400,12 +1404,15 @@
     "Hullbreaker",
     "Cantora",
     "Maw Below",
+    "Garmr",
+    "Skadi’s Hawk",
+    "The Scribe",
   ];
   const locals = ["Runa the miller", "Elder Alder", "Siv of the moon"];
   const missions = [
-    "Turn the three sluices with ↑. Their wheels drive the ferry.",
+    "Open any sluice with ↑. Extra wheels earn gold.",
     "Wake the heartwood with ↑ in order. Seed, leaf, then crown.",
-    "Use ↑ at a moon dial to change the light. Bind each matching star with ↑.",
+    "Use ↑ at a moon dial to change the light. Bind the rose star with ↑.",
   ];
   const briefs = [
     "Three mornings now, the ferry’s come in empty. Even the dead have stopped arriving. Someone’s put a padlock on the river.",
@@ -1449,6 +1456,7 @@
     "+1 heart",
   ];
   let heroData = {
+    line: { done: 0, story: false, swift: false },
     sea: { done: 0, story: false },
     ember: { story: false, ore: [0, 0, 0], edges: [], mail: [], done: 0 },
     skills: [],
@@ -1504,17 +1512,17 @@
     ["Hourfall", "Piercing bolts slow enemies and refund spirit.", [2, 2, 5]],
   ];
   const instructions = [
-    "Ride three carts. Jump red, duck yellow. Hold against travel to brake.",
-    "Route water through three shrines. Match the lit channels to cool the pools.",
-    "Align three gear trains. Each dial moves its neighbour. Watch the floor saws.",
+    "Ride any two carts. Jump red, duck yellow. Hold against travel to brake.",
+    "Cool the top pool. Other valves are optional. Match the lit channels to cool the pools.",
+    "Align any gear train. Each dial moves its neighbour. Watch the floor saws.",
   ];
   const prologues = [
-    "A soul for every wagon of ore. That’s the price they wrote into the ledger. Send the three freight cars back empty.",
+    "A soul for every wagon of ore. That’s the price they wrote into the ledger. Send two freight cars back empty.",
     "Those furnaces run on names. The first one I heard was my own. Alice, put the fires out before they finish reading.",
     "The Warden keeps winding the same hour. Break his gear locks and the prisoners can finally reach the river.",
   ];
   const taunts = [
-    "You’ve cost me three loads, Valkyrie. I’ll take the balance in feathers! Vault his rush and strike his back.",
+    "You’ve cost me a fortune, Valkyrie. I’ll take the balance in feathers! Vault his rush and strike his back.",
     "Every flame is a memory. Which one would you let die? Move between her volleys and fire upwards.",
     "My clock has no hands. It has fists. Jump his shockwaves and keep clear when the hammer drops.",
   ];
@@ -1977,7 +1985,7 @@
       up = j === 1;
     worldW = width * T;
     worldH = (y(end) + 3) * T;
-    required = 3;
+
     found = 0;
     doors = [];
     beacons = [];
@@ -2196,7 +2204,7 @@
       [
         "↑ Board the cart • jump red • duck yellow",
         "↑ Climb to coolant shrines • Tab for map",
-        "Wind three locks • jump the saws",
+        "Wind any lock • jump the saws",
       ][j],
     );
     mob([0, 5, 3][j], width - 6, gate.y / T, width - 13, width - 2);
@@ -2277,12 +2285,11 @@
     playCheckpointSFX();
     burst(p.x, p.y - 22, gold, 20);
     tell(
-      p.runes === 3
-        ? "All three restored • follow the gold"
+      taskMet()
+        ? "Route restored • follow the gold"
         : ["Wagon delivered", "Lava cooled", "Drive engaged"][region - 3] +
             " • " +
-            p.runes +
-            "/3",
+            goalName(),
     );
   }
   function railTick(dt) {
@@ -2420,7 +2427,7 @@
     if (state !== "play") return;
     if (
       !guardian.active &&
-      p.runes === 3 &&
+      taskMet() &&
       p.ground &&
       abs(p.y - gate.y) < 25 &&
       abs(p.x - gate.x) < 248
@@ -2519,7 +2526,7 @@
     g.restore();
     text(bosses[region], 256, 50, 14, gold, "left");
     printLines(instructions[region - 3], 256, 72, 202, 10);
-    text("◆ Stations " + p.runes + "/3", 256, 134, 10, gold, "left");
+    text(goalName(), 256, 134, 10, gold, "left");
     text("◆ Ore • strike with X", 256, 152, 10, "#ff80af", "left");
     E.ore.forEach((v, i) => {
       emberIcon(i + 3, 254 + i * 65, 166, 28);
@@ -2536,9 +2543,9 @@
       ["Siren’s Eye", "Half current drift and +5 spirit per hit."],
     ];
   const orders = [
-    "Divert three pumps. Follow the blue bubbles for air.",
-    "Echo the three shell choirs. Watch the notes light up.",
-    "Extinguish all three lures. Beware the amber lanterns.",
+    "Hunt Hullbreaker. Pumps reverse currents if needed.",
+    "Free the deepest choir. Watch the notes light up.",
+    "Extinguish two lures. Beware the amber lanterns.",
   ];
   const diveLines = [
     "The bell came back with a child’s mitten in it. Still warm. Pip, if I tug the rope twice, haul us up. If I tug three times… bring a bigger sword.",
@@ -2837,12 +2844,11 @@
     playCheckpointSFX();
     burst(p.x, p.y - 16, cyan, 18);
     tell(
-      p.runes === 3
+      taskMet()
         ? "Follow the gold to the guardian"
         : ["Flow reversed", "Choir freed", "Lure silenced"][region - 6] +
             " • " +
-            p.runes +
-            "/3",
+            goalName(),
     );
   }
   function drawLock() {
@@ -2968,7 +2974,7 @@
     beacons = [];
     caches = [];
     found = 0;
-    required = 3;
+
     veins = [];
     mines = [];
     streams = [];
@@ -3149,7 +3155,7 @@
     for (let m of mines)
       if (!devices[m.index].on && Math.hypot(p.x - m.x, p.y - m.y) < 28) hurt();
     if (state !== "play") return;
-    if (!guardian.active && p.runes === 3 && p.y >= 58 * T && p.x >= 22 * T) {
+    if (!guardian.active && taskMet() && p.y >= 58 * T && p.x >= 22 * T) {
       guardian.active = true;
       foes.push(guardian);
       shots = [];
@@ -3323,7 +3329,7 @@
     text(bosses[region], 256, 48, 14, gold, "left");
     printLines(orders[region - 6], 256, 72, 198, 10);
     text(
-      "Seals " + p.runes + "/3 • Air " + Math.ceil(p.air) + "s",
+      progressText() + " • Air " + Math.ceil(p.air) + "s",
       256,
       136,
       11,
@@ -3348,6 +3354,972 @@
     focusGear = 0,
     returnMenu = "map",
     battle;
+  // A level's goal is independent of its optional treasures and bonus stations.
+  let questArt, archerArt, spoils, homeland, hallows, kindred;
+  const seaLevel = () => region >= 6 && region < 9;
+  const ancient = [
+    ["Find Tor’s compass in the docks", 8],
+    ["Stoke the deep bellows", 5],
+    ["Challenge the Frost King", 6],
+    ["Sound the horn in the deep well", 4],
+  ];
+  function questItem(a) {
+    return (
+      a.k === "rune" && (stage === 3 ? a.y > 40 * T : stage < 2 && a.y > 22 * T)
+    );
+  }
+  function taskMet() {
+    if (region >= 9) return kinReady();
+    if (region < 0)
+      return stage === 2 || loot.some((a) => a.got && questItem(a));
+    switch (region) {
+      case 0:
+        return p.runes >= 1;
+      case 1:
+        return devices.slice(0, 3).every((a) => a.on);
+      case 2:
+        return devices[1].on;
+      case 3:
+        return p.runes >= 2;
+      case 4:
+        return devices[2].on;
+      case 5:
+        return p.runes >= 1;
+      case 6:
+        return true;
+      case 7:
+        return devices[2].on;
+      case 8:
+        return p.runes >= 2;
+    }
+  }
+  function goalName() {
+    if (region >= 9) return kinGoal();
+    if (region < 0) return ancient[stage][0];
+    return [
+      "Open any sluice",
+      "Seed → Leaf → Crown",
+      "Bind the rose star",
+      "Deliver any two carts",
+      "Cool the top pool",
+      "Engage any gear",
+      "Hunt Hullbreaker",
+      "Free the last choir",
+      "Darken any two lures",
+    ][region];
+  }
+  function goalTarget() {
+    if (region >= 9) return kinTarget();
+    if (taskMet()) return gate;
+    if (region < 0) return loot.find(questItem) || gate;
+    if (region === 2) return moon ? devices[1] : devices[4];
+    if (region === 4 || region === 7) return devices[2];
+    return devices.slice(0, 3).find((a) => !a.on) || gate;
+  }
+  function progressText() {
+    if (chamber) return "TRIAL";
+    if (claim) return "EXIT";
+    if (drop) return "KEY";
+    if (guardian.active) return "FIGHT";
+    if (taskMet()) return "BOSS";
+    if (region >= 9) return ["RESCUE", "ASCEND", "MIRROR"][region - 9];
+    if (region < 0) return ["COMPASS", "FORGE", "KING", "HORN"][stage];
+    return [
+      "SLUICE",
+      "ROOTS",
+      "ROSE",
+      "CART " + p.runes + "/2",
+      "COOL",
+      "GEAR",
+      "HUNT",
+      "CHOIR",
+      "LURE " + p.runes + "/2",
+    ][region];
+  }
+  function lootArt(a) {
+    if (a.k === "heart") return 1;
+    if (a.k === "secret") return 2;
+    if (a.k === "rune")
+      return questItem(a) ? ancient[stage][1] : [13, 15, 6, 12][stage];
+    return region < 0
+      ? [11, 0, 9, 7][stage]
+      : [10, 7, 0, 8, 11, 5, 9, 11, 9, 7, 0, 14][region];
+  }
+  function showItem(a) {
+    if (abs(a.x - cam.x - 240) > 270 || abs(a.y - cam.y - 135) > 160) return;
+    const size =
+      a.k === "star"
+        ? 20
+        : a.k === "heart"
+          ? 26
+          : a.k === "rune" && questItem(a)
+            ? 39
+            : 31;
+    const y = a.y + Math.sin(time * 3 + a.x) * 1.7;
+    if (questItem(a) && stage === 1)
+      sprite(questArt, 3, a.x, y + size / 2, size);
+    else sprite(spoils, lootArt(a), a.x, y + size / 2, size);
+    if (size > 28) sparkle(a.x + 9, y - 9, 3 + 2 * Math.sin(clock * 4), gold);
+  }
+  const spells = [
+    [
+      "Kenaz",
+      "Ember Spears",
+      "#ff9656",
+      28,
+      2.5,
+      "Loose five blazing spears. Pierce enemies and shatter frozen targets.",
+    ],
+    [
+      "Isa",
+      "Winter’s Hold",
+      cyan,
+      38,
+      5,
+      "Freeze nearby foes into steps and slow guardians. Erase hostile shots.",
+    ],
+    [
+      "Thurisaz",
+      "Storm Chain",
+      "#cd9dff",
+      46,
+      4,
+      "Call lightning down on up to six foes. Frozen enemies take extra damage.",
+    ],
+    [
+      "Sowilo",
+      "Dawn of Wings",
+      gold,
+      0,
+      10,
+      "Spend 100 fury to rain spears, heal two hearts and block damage for two seconds.",
+    ],
+  ];
+  let selectedSpell = 0;
+  function runeMark(i, x, y, s) {
+    const strokes = [
+      [
+        [1, -1],
+        [-1, 0],
+        [1, 1],
+      ],
+      [
+        [0, -1],
+        [0, 1],
+      ],
+      [
+        [0, 1],
+        [0, -1],
+        [0, -0.65],
+        [0.8, 0],
+        [0, 0.65],
+      ],
+      [
+        [0.6, -1],
+        [-0.7, 0.25],
+        [0.7, -0.25],
+        [-0.6, 1],
+      ],
+    ][i];
+    for (let j = 1; j < strokes.length; j++) {
+      let [a, b] = strokes[j - 1],
+        [c, d] = strokes[j];
+      wire(
+        x + a * s,
+        y + b * s,
+        x + c * s,
+        y + d * s,
+        spells[i][2],
+        Math.max(1.6, s / 5),
+      );
+    }
+  }
+  function runeCost(i) {
+    return Math.round(spells[i][3] * (learned(19) ? 0.7 : 1));
+  }
+  function openRunes() {
+    if (state === "play" && !ride && !chamber) {
+      state = "runes";
+      toastEnd = 0;
+    }
+  }
+  function spellNotice(msg) {
+    if (state === "runes") flash(msg);
+    else tell(msg);
+  }
+  function invoke(i) {
+    const b = battle,
+      [name, full, col, , delay] = spells[i],
+      cost = runeCost(i);
+    if (b.cool[i] > 0)
+      return spellNotice(name + " • " + Math.ceil(b.cool[i]) + "s");
+    if (i === 3 && b.fury < 100)
+      return spellNotice(
+        "Build fury by fighting • " + Math.floor(b.fury) + "/100",
+      );
+    if (b.mana < cost) return spellNotice("Need " + cost + " spirit");
+    if (state === "runes") state = "play";
+    b.mana -= cost;
+    b.cool[i] = delay;
+    b.glyph = { i, x: p.x, y: p.y - 20, t: 0.58 };
+    const power = Number(learned(18)) + Number(D.line.done > i),
+      range = learned(16) ? 228 : 175;
+    burst(p.x, p.y - 16, col, 16);
+    sweep(160 + 140 * i, 1250, 0.3, 0.24);
+    const nearby = foes.filter(
+      (e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < range + 90,
+    );
+    if (i === 0) {
+      const wave = new Set();
+      for (let k = -2; k <= 2; k++) {
+        fire(p.x, p.y - 17, p.d * 455, k * 85);
+        Object.assign(shots.at(-1), {
+          flame: true,
+          wave,
+          power: 3 + power,
+          life: 0.66,
+          pierce: new Set(),
+        });
+      }
+    } else if (i === 1) {
+      shots = shots.filter(
+        (a) => !a.evil || Math.hypot(a.x - p.x, a.y - p.y) > range,
+      );
+      for (let e of nearby)
+        if (Math.hypot(e.x - p.x, e.y - p.y) < range) {
+          damage(e, 2 + power);
+          if (e.boss) e.slow = 3;
+          else frost(e);
+        }
+      b.circles.push({ x: p.x, y: p.y, r: range, col, t: 0.35 });
+    } else if (i === 2) {
+      let x = p.x,
+        y = p.y - 24;
+      for (let e of nearby
+        .sort((a, b) => abs(a.x - p.x) - abs(b.x - p.x))
+        .slice(0, 6)) {
+        b.arcs.push(
+          { x, y, a: e.x, b: e.y - 16, t: 0.39 },
+          { x: e.x - 15, y: e.y - 175, a: e.x, b: e.y - 16, t: 0.32 },
+        );
+        damage(e, 6 + power + (e.chill > 0 ? 5 : 0));
+        x = e.x;
+        y = e.y - 16;
+      }
+      if (!nearby.length)
+        b.arcs.push({ x, y, a: p.x + p.d * 190, b: y, t: 0.35 });
+      shake = 4;
+    } else {
+      b.fury = 0;
+      b.dawn = 2;
+      b.rain = 0;
+      p.hp = Math.min(maxHP(), p.hp + 2);
+      p.inv = Math.max(p.inv, 2);
+      shots = shots.filter((a) => !a.evil);
+    }
+    tell(name + " • " + full);
+    kinCast(i);
+  }
+  function runicTick(dt) {
+    let b = battle;
+    if (b.glyph) b.glyph.t -= dt;
+    for (let i = 0; i < 4; i++) {
+      b.cool[i] = Math.max(0, b.cool[i] - dt);
+      if ((hit("spell" + i) || b.queuedRune === i) && !chamber) {
+        b.queuedRune = null;
+        invoke(i);
+      }
+    }
+    if (b.dawn > 0) {
+      b.dawn -= dt;
+      b.rain -= dt;
+      if (b.rain <= 0) {
+        b.rain = 0.38;
+        for (let e of foes)
+          if (e.hp > 0 && abs(e.x - p.x) < 240 && abs(e.y - p.y) < 136) {
+            b.arcs.push({
+              x: e.x + 45,
+              y: e.y - 210,
+              a: e.x,
+              b: e.y,
+              t: 0.3,
+              dawn: true,
+            });
+            damage(e, 3);
+            burst(e.x, e.y - 21, gold);
+          }
+      }
+    }
+  }
+  function drawRunicFX() {
+    const a = battle.glyph;
+    if (a?.t > 0) {
+      g.save();
+      g.globalAlpha = Math.min(1, a.t * 4);
+      let r = 33 + (0.58 - a.t) * 34;
+      for (let k = 0; k < 8; k++) {
+        const angle = (k * Math.PI) / 4 + a.t;
+        runeMark(
+          (a.i + k) % 4,
+          a.x + r * Math.cos(angle),
+          a.y + r * Math.sin(angle),
+          6,
+        );
+      }
+      runeMark(a.i, a.x, a.y - 33, 15);
+      g.restore();
+    }
+    if (battle.dawn > 0)
+      for (let d of [-1, 1])
+        for (let j = 0; j < 6; j++) {
+          const x = p.x + d * (70 - 8 * j),
+            y = p.y - 54 + j * 9 + Math.sin(time * 11) * 10;
+          poly(j % 2 ? gold : white, p.x, p.y - 17, x, y, x - 13 * d, y + 15);
+        }
+  }
+  function drawGrimoire() {
+    scene();
+    rect(0, 0, W, H, "#05091ecb");
+    panel(22, 13, 436, 243);
+    text("THE ELDER RUNES", 240, 37, 16, gold, "center", "Georgia");
+    text(
+      "SPIRIT " +
+        Math.floor(battle.mana) +
+        "   •   FURY " +
+        Math.floor(battle.fury) +
+        "/100",
+      240,
+      54,
+      10,
+      cyan,
+    );
+    spells.forEach(([name, full, c], i) => {
+      let x = 94 + i * 97;
+      if (i === selectedSpell) panel(x - 46, 64, 92, 80);
+      runeMark(i, x, 85, 13);
+      text(i + 1 + " " + name, x, 115, 10, c);
+      text(
+        battle.cool[i] > 0
+          ? Math.ceil(battle.cool[i]) + "s"
+          : i === 3
+            ? "100 fury"
+            : runeCost(i) + " spirit",
+        x,
+        132,
+        9,
+      );
+    });
+    let [name, full, c, , , info] = spells[selectedSpell];
+    text(full + (selectedSpell < D.line.done ? "  +1" : ""), 240, 165, 14, c);
+    printLines(info, 54, 183, 373, 10);
+    text(
+      clock < toastEnd ? toast : "◀ ▶ Select   •   Enter / tap again to cast",
+      240,
+      224,
+      10,
+      gold,
+    );
+    text("L / ESC / TAP HERE   •   BACK", 240, 244, 9, cyan);
+  }
+  function runeHUD() {
+    if (chamber || ride) return;
+    panel(8, 50, 96, 19);
+    for (let i = 0; i < 4; i++) {
+      let x = 19 + i * 24;
+      if (battle.cool[i] > 0) text(Math.ceil(battle.cool[i]), x, 63, 9);
+      else runeMark(i, x, 59, 5);
+    }
+    rect(9, 70, 94, 3, ink);
+    rect(9, 70, (94 * battle.fury) / 100, 3, gold);
+    text("L • RUNES   1–4", 56, 83, 9, white);
+  }
+  // Bloodlines — Sigrun's ascent.
+  const line = D.line;
+  let homeIndex = 0,
+    kin,
+    kinChat = false;
+  const briefsKin = [
+    "Cut Svala’s cage with X. She’ll cover the way out.",
+    "Carry the living flame to the summit. Beat the storm for extra gold.",
+    "Read the mirror. Cast the runes it remembers in order.",
+  ];
+  const kinIntro = [
+    [
+      17,
+      "Yrsa • The weaver",
+      "Your mother paid the ferryman with a memory. Yours. I stitched your name into this coat before you forgot it. See the crooked A? You insisted on helping.",
+    ],
+    [
+      18,
+      "Svala • The archer",
+      "I watched Sigrun cross the bridge barefoot with you in her arms. She left a flame at this end. It’s been waiting nineteen winters for you to pick it up.",
+    ],
+    [
+      16,
+      "Sigrun • Through the glass",
+      "The man in the raven mask writes names into the ledger. You put mine there to find me. He’s been trying to teach you to write yours ever since.",
+    ],
+  ];
+  const kinEnd = [
+    [
+      18,
+      "Svala • A debt",
+      "I swore I’d put an arrow through the first thing that opened that door. Good thing I recognised your terrible footwork. You’ve got your mother’s left knee.",
+    ],
+    [
+      20,
+      "Alice • The crossing",
+      "Pip, she wasn’t running away from us. See the little marks on the rail? She carried me this far. Every time I cried she put me down and drew another bird.",
+    ],
+    [
+      16,
+      "Sigrun • The last page",
+      "You used to sleep with your fist round my braid. For years I woke up holding my own hair. Come here, little star. For one minute, let the dead wait.",
+    ],
+  ];
+  const kinThreat = [
+    "I know every step your mother took. I followed her all the way to the water. Jump my charge if you can.",
+    "I kept her fire alive through nineteen winters. Fly under my feathers and prove you can carry it.",
+    "I offered her a kingdom. She chose a little girl with a wooden sword. Shall we see what that cost her?",
+  ];
+  function homelandMap() {
+    if (state === "map") backStage = stage;
+    silence();
+    region = -1;
+    stage = backStage;
+    state = "home";
+    chamber = ride = lock = task = null;
+    toastEnd = 0;
+    if (!line.story)
+      conversation(
+        9,
+        "Pip • A loose thread",
+        sea.done === 3
+          ? "One name left in the ledger. Mother. Look, Alice. There’s gold thread running out of the ink. It’s pointing to the mountains."
+          : "The bell washed up with a page from the ledger. Your handwriting. Just one word. Mother. That gold thread in the paper leads to the mountains.",
+        () => {
+          line.story = true;
+          saveRPG();
+          state = "home";
+        },
+        "Follow the thread",
+      );
+  }
+  function homeEnter() {
+    if (homeIndex > line.done)
+      return flash("Finish " + towns[8 + homeIndex] + " first");
+    const j = homeIndex;
+    conversation(
+      ...kinIntro[j],
+      () => level(3, 9 + j),
+      "Enter " + towns[9 + j],
+    );
+  }
+  function homeEnd() {
+    const j = region - 9,
+      first = line.done === j;
+    if (first) {
+      line.done++;
+      earn(130, 75);
+    }
+    playExitSFX();
+    const back = () => {
+      homelandMap();
+      if (first) flash("Bloodline • " + spells[j][0] + " gains +1 power");
+    };
+    conversation(
+      ...kinEnd[j],
+      () => {
+        if (j !== 2) return back();
+        conversation(
+          20,
+          "Alice • The ledger",
+          "Mum, I’ve spent half my life trying to remember your face. I’m going to sit right here and learn it. Pip, shut the book.",
+          () =>
+            conversation(
+              9,
+              "Pip • An honest answer",
+              "Alice… I can’t. Someone’s still writing in it. And it’s my name this time.",
+              back,
+              "Stay with Sigrun",
+            ),
+          "Listen",
+        );
+      },
+      "Continue",
+    );
+  }
+  function homeButton() {
+    panel(173, 30, 134, 19);
+    text("J • BLOODLINES", 240, 43, 10, gold);
+  }
+  function paintHome() {
+    g.drawImage(homeland, 0, 0, W, H);
+    for (let k = 0; k < 55; k++)
+      rect(
+        (k * 139 + clock * 13) % 480,
+        (k * 41 + clock * 12) % 205,
+        1,
+        2,
+        "#fff9ccbc",
+      );
+    [
+      [83, 145],
+      [236, 113],
+      [397, 83],
+    ].forEach(([x, y], i) => {
+      if (i === homeIndex) sprite(hero, 0, x, y + Math.sin(clock * 3) * 2, 48);
+      panel(x - 53, y, 106, 18);
+      text(
+        ["HEARTH", "BRIDGE", "PALACE"][i],
+        x,
+        y + 12,
+        10,
+        i === homeIndex ? gold : i > line.done ? "#928aaa" : cyan,
+      );
+    });
+    ["ESC • HOME", "K • PATHS", "I • ALICE"].forEach((s, i) => {
+      panel(6 + 158 * i, 5, 151, 21);
+      text(s, 81 + 158 * i, 19, 10, white);
+    });
+    panel(6, 196, 468, 69);
+    sprite(kindred, [13, 14, 12][homeIndex], 42, 262, 62);
+    text(towns[9 + homeIndex], 79, 214, 14, gold, "left", "Georgia");
+    text(
+      homeIndex < line.done
+        ? "CLEARED"
+        : homeIndex > line.done
+          ? "LOCKED"
+          : "OPEN",
+      453,
+      214,
+      10,
+      cyan,
+      "right",
+    );
+    text(briefsKin[homeIndex], 79, 232, 9, white, "left");
+    text(
+      clock < toastEnd
+        ? toast
+        : "◀ ▶ Travel    ENTER / TAP • Explore    " +
+            spells[homeIndex][0] +
+            " +1",
+      259,
+      252,
+      10,
+      cyan,
+    );
+  }
+  const kinY = (r) => 9 + r * 8;
+  function homelandStage(
+    n,
+    { slab, shaft, item, trail, mob, trap, sign, ledge },
+  ) {
+    const j = n - 9;
+    const ways = [
+      [
+        [9, 33],
+        [5, 23, 45],
+        [15, 36],
+        [6, 29, 42],
+        [13, 34],
+        [4, 26, 44],
+        [14, 38],
+        [],
+      ],
+      [
+        [5, 36],
+        [11, 26, 42],
+        [6, 31],
+        [16, 39],
+        [7, 24, 43],
+        [13, 33],
+        [4, 21, 41],
+        [15, 37],
+        [],
+      ],
+      [
+        [12, 35],
+        [6, 22, 42],
+        [14, 31],
+        [7, 26, 40],
+        [11, 36],
+        [4, 21, 43],
+        [16, 32],
+        [8, 24, 41],
+        [13, 35],
+        [],
+      ],
+    ][j];
+    const end = ways.length - 1,
+      up = j === 1;
+    kin = { history: [], arrow: 0, flame: 75, step: 0, code: [1, 0, 2, 1] };
+    worldW = 50 * T;
+    worldH = (kinY(end) + 3) * T;
+    found = 0;
+    doors = [];
+    caches = [];
+    veins = [];
+    beacons = [];
+    devices = [];
+    spawn = point(3, kinY(up ? end : 0));
+    gate = point(47, kinY(up ? 0 : end));
+    if (j === 0) devices.push({ ...point(43, kinY(4)), on: false });
+    if (j === 1) devices.push({ ...point(19, kinY(0)), on: false });
+    if (j === 2) devices.push({ ...point(6, kinY(7)), on: false });
+    for (let [r, holes] of ways.entries()) {
+      let y = kinY(r),
+        edge = 0;
+      for (let x of holes) {
+        slab(edge, y, x - 1 - edge);
+        shaft(x, y, y + 8);
+        edge = x + 1;
+      }
+      slab(edge, y, 50 - edge, r === end ? 3 : 1);
+      let crowded = (x) =>
+        [...holes, ...(ways[r - 1] || [])].some((h) => abs(x - h) < 3) ||
+        devices.some((a) => a.y === y * T && abs(a.x / T - x) < 4) ||
+        (y === gate.y / T && x > 30);
+      for (let x of [8, 18, 29, 39]) {
+        if (crowded(x)) continue;
+        if ((x + r + j) % 3 === 0) {
+          slab(x - 1, y - 2, 2, 2);
+          trail(x - 1, y - 2, 2);
+        } else {
+          ledge(x - 2, y - 4, 4);
+          trail(x - 1, y - 4, 3);
+        }
+      }
+      for (let x of [11, 25, 40]) {
+        if (
+          crowded(x) ||
+          land.some(
+            (l) => l.solid && l.y === (y - 2) * T && abs(l.x / T - x) < 4,
+          )
+        )
+          continue;
+        mob([0, 1, 2, 6, 5][(x + r + j) % 5], x, y, x - 3, x + 3);
+      }
+      for (let x of [19, 32, 12, 38, 28])
+        if (
+          !crowded(x) &&
+          !land.some((l) => l.y === (y - 2) * T && abs(l.x / T - x) < 3)
+        ) {
+          trap(x, y, 1);
+          break;
+        }
+      if (r % 2 === 1) {
+        let x = r % 4 === 1 ? 2 : 48,
+          id = n + "-hall-" + r;
+        if (!D.chests.includes(id)) {
+          item(x, y, "secret");
+          loot.at(-1).id = id;
+        }
+      }
+      if (r % 2 === 0) item(48, y, "heart");
+      if (r > 0 && r < end && r % 2) beacons.push(point(ways[r][0] + 2, y));
+    }
+    sign(
+      3,
+      spawn.y / T,
+      j === 0
+        ? "Find Svala • X to cut her cage • L for runes"
+        : j === 1
+          ? "Carry the flame up • hurry for bonus gold"
+          : "Find the mirror • L opens the rune book",
+    );
+    mob([0, 1, 2][j], 43, gate.y / T, 36, 48);
+    guardian = foes.pop();
+    let hp = [22, 26, 32][j];
+    Object.assign(guardian, {
+      boss: true,
+      hp,
+      max: hp,
+      w: 48,
+      h: 49,
+      active: false,
+      phase: 0,
+    });
+    spawnPlayer();
+  }
+  function kinReady() {
+    return devices[0].on;
+  }
+  function kinGoal() {
+    if (drop || claim) return "Return through the arch";
+    if (kinReady()) return "Defeat " + bosses[region];
+    return [
+      "Cut Svala’s cage with X",
+      "Reach the summit brazier",
+      "Solve Sigrun’s mirror",
+    ][region - 9];
+  }
+  function kinTarget() {
+    return kinReady() ? gate : devices[0];
+  }
+  function kinNear() {
+    return abs(devices[0].x - p.x) < 54 && abs(devices[0].y - p.y) < 44;
+  }
+  function kinUnlock(msg) {
+    devices[0].on = true;
+    playCheckpointSFX();
+    burst(p.x, p.y - 12, gold, 24);
+    tell(msg);
+    p.inv = 1.5;
+  }
+  function kinCast(i) {
+    if (region !== 11 || kinReady() || !kinNear()) return;
+    kin.step =
+      i === kin.code[kin.step] ? kin.step + 1 : i === kin.code[0] ? 1 : 0;
+    if (kin.step > 0) {
+      spirit(40);
+      battle.cool[i] = 0;
+    }
+    if (kin.step === kin.code.length)
+      kinUnlock("The glass breaks • descend to the throne");
+    else
+      tell(
+        kin.step
+          ? "The mirror answers • " + kin.step + "/4"
+          : "Broken rhythm • begin again",
+      );
+  }
+  function kinTick(dt) {
+    const j = region - 9;
+    if (j === 0) {
+      if (!kinReady() && kinNear() && p.cut > 0) {
+        kinUnlock("Svala joins you • covering fire");
+        kin.archer = { x: p.x, y: p.y };
+      }
+      if (kinReady()) {
+        kin.history.push({ x: p.x - p.d * 16, y: p.y });
+        if (kin.history.length > 45) kin.archer = kin.history.shift();
+        const a = kin.archer;
+        kin.arrow -= dt;
+        if (kin.arrow <= 0) {
+          const enemy = foes.find(
+            (e) => e.hp > 0 && abs(e.x - a.x) < 210 && abs(e.y - a.y) < 40,
+          );
+          if (enemy) {
+            kin.aim = enemy.x < a.x ? -1 : 1;
+            fire(a.x, a.y - 19, Math.sign(enemy.x - a.x || 1) * 320, 0);
+            Object.assign(shots.at(-1), { power: 2, arrow: true });
+            kin.arrow = 1.4;
+          }
+        }
+      }
+    } else if (j === 1 && !kinReady()) {
+      kin.flame = Math.max(0, kin.flame - dt);
+      if (kinNear()) {
+        const fast = kin.flame > 0;
+        kinUnlock(
+          fast
+            ? "Flame delivered • swift crossing +40 gold"
+            : "Brazier lit • the storm breaks",
+        );
+        if (fast && !line.swift) {
+          line.swift = true;
+          earn(35, 40);
+        }
+      } else if (p.ground && Math.sin(time * 1.75) > 0.72) p.v -= dt * 480;
+    }
+    if (
+      kinReady() &&
+      !guardian.active &&
+      abs(p.y - gate.y) < 26 &&
+      abs(p.x - gate.x) < 240 &&
+      p.ground
+    ) {
+      guardian.active = true;
+      foes.push(guardian);
+      shots = [];
+      conversation(
+        j + 21,
+        bosses[region],
+        kinThreat[j],
+        () => {
+          state = "play";
+          p.inv = 1.5;
+        },
+        "Fight",
+      );
+    }
+  }
+  function kinBoss(e, dt) {
+    let j = region - 9,
+      angry = e.hp <= e.max * 0.5;
+    if (angry && !e.phase) {
+      e.phase = 1;
+      burst(e.x, e.y - 28, gold, 20);
+      e.cd = 0.18;
+      tell(
+        [
+          "Fen rush • jump!",
+          "Ice rain • keep moving",
+          "Raven oath • duck and weave",
+        ][j],
+      );
+    }
+    if (e.wind > 0) {
+      e.wind -= dt;
+      if (e.wind <= 0) {
+        e.rush = 0.43;
+        if (j === 0 && angry) fire(e.x, e.y - 8, e.d * 185, 0, true);
+        if (j === 1)
+          for (let i = -1; i <= 1; i++)
+            fire(e.x, e.y - 15, e.d * 157, 55 * i, true);
+        if (j === 2)
+          for (let i = 0; i < (angry ? 5 : 3); i++)
+            fire(p.x + (i - (angry ? 2 : 1)) * 49, e.y - 142, 0, 180, true);
+      }
+    } else if (e.rush > 0) {
+      e.rush -= dt;
+      if (j !== 1) e.x += e.d * (angry ? 322 : 242) * dt;
+    } else if (e.cd <= 0) {
+      e.wind = angry ? 0.35 : 0.61;
+      e.d = Math.sign(p.x - e.x) || 1;
+      e.cd = angry ? 1.58 : 2.16;
+    } else e.x += Math.sign(p.x - e.x) * dt * 39;
+  }
+  function kinProps() {
+    let a = devices[0],
+      j = region - 9;
+    if (j === 0) {
+      let { x, y } = kin.archer || a;
+      const firing = kin.arrow > 1.08;
+      sprite(
+        archerArt,
+        firing
+          ? 3
+          : a.on && abs(x - p.x) > 9
+            ? 1 + (Math.floor(time * 7) % 2)
+            : 0,
+        x,
+        y,
+        46,
+        firing ? kin.aim : p.d,
+      );
+      if (!a.on) {
+        for (let k = -2; k <= 2; k++)
+          wire(x + k * 10, y, x + k * 10, y - 48, "#b69b85", 3);
+        rect(x - 24, y - 48, 48, 5, ink);
+        sprite(spoils, 3, x, y - 8, 25);
+        text("X • FREE SVALA", x, y - 56, 10, gold);
+      }
+    }
+    if (j === 1) {
+      rect(a.x - 16, a.y - 12, 32, 12, "#764436");
+      let x = a.on ? a.x : p.x - 19 * p.d,
+        y = (a.on ? a.y : p.y) - 16;
+      for (let i = 0; i < 7; i++)
+        poly(
+          i % 2 ? gold : "#f65b23",
+          x - 5,
+          y,
+          x + 6,
+          y,
+          x + Math.sin(time * 8 + i) * 6,
+          y - 13 - 6 * Math.sin(i + time * 5),
+        );
+      text("BRAZIER", a.x, a.y - 50, 10, gold);
+      if (!a.on)
+        for (let i = 0; i < 46; i++) {
+          let xx = cam.x + 480 - ((time * 190 + i * 47) % 480),
+            yy = cam.y + ((i * 83 + time * 19) % 270);
+          wire(xx, yy, xx + 7, yy - 2, "#deffffaa");
+        }
+    }
+    if (j === 2 && !a.on) {
+      panel(a.x - 23, a.y - 58, 46, 58);
+      sprite(kindred, 12, a.x, a.y - 5, 42);
+      panel(a.x - 53, a.y - 88, 106, 27);
+      kin.code.forEach((id, i) => {
+        runeMark(id, a.x - 38 + i * 25, a.y - 75, 7);
+        if (i < kin.step) rect(a.x - 43 + i * 25, a.y - 65, 11, 2, white);
+      });
+    }
+  }
+  function kinChart(scale) {
+    let a = kinTarget();
+    gem(38 + a.x * scale, 24 + a.y * scale - 4, 5, cyan);
+    text(bosses[region], 260, 52, 14, gold, "left");
+    printLines(kinGoal(), 260, 80, 192, 11);
+    printLines(briefsKin[region - 9], 260, 123, 193, 10);
+    text("L • Runes    Tab • Return", 250, 241, 11, cyan);
+  }
+  function eKeys(ok, h, v) {
+    if (state === "runes") {
+      if (hit("pause") || hit("runes")) state = "play";
+      else if (h || v) selectedSpell = (selectedSpell + (h || v) + 4) % 4;
+      else if (ok) invoke(selectedSpell);
+      else for (let i = 0; i < 4; i++) if (hit("spell" + i)) invoke(i);
+      return true;
+    }
+    if (hit("runes") && state === "play" && !ride && !chamber) {
+      openRunes();
+      return true;
+    }
+    if (hit("home") && ["map", "continent", "east", "sea"].includes(state)) {
+      homelandMap();
+      return true;
+    }
+    if (state !== "home") return false;
+    if (hit("pause") || hit("home")) overworld();
+    else if (hit("depth")) soundings();
+    else if (h || v) {
+      homeIndex = clamp(homeIndex + (h || v), 0, 2);
+      toastEnd = 0;
+    } else if (ok) homeEnter();
+    return true;
+  }
+  function eTap(x, y) {
+    if (
+      state === "play" &&
+      x < 108 &&
+      y >= 48 &&
+      y <= 92 &&
+      !chamber &&
+      !ride
+    ) {
+      openRunes();
+      return true;
+    }
+    if (state === "runes") {
+      if (y >= 230) state = "play";
+      else if (y >= 60 && y < 149) {
+        let i = clamp(Math.floor((x - 45) / 97), 0, 3);
+        if (selectedSpell === i) invoke(i);
+        else {
+          selectedSpell = i;
+          toastEnd = 0;
+        }
+      } else if (y >= 149) invoke(selectedSpell);
+      return true;
+    }
+    if (
+      ["map", "continent", "east", "sea"].includes(state) &&
+      x >= 173 &&
+      x <= 307 &&
+      y >= 30 &&
+      y <= 50
+    ) {
+      homelandMap();
+      return true;
+    }
+    if (state !== "home") return false;
+    let i = clamp(Math.floor(x / 160), 0, 2);
+    if (y < 30) {
+      if (!i) overworld();
+      else if (i === 1) skillScreen();
+      else sheet();
+    } else if (y >= 196 || homeIndex === i) homeEnter();
+    else {
+      homeIndex = i;
+      toastEnd = 0;
+    }
+    return true;
+  }
+
   const trees = ["Shieldmaiden", "Stormwing", "Runekeeper"],
     hues = ["#ffcc65", "#60eaff", "#e6a0ff"];
   const talents = [
@@ -3490,6 +4462,9 @@
   function newBattle() {
     battle = {
       mana: spiritMax(),
+      fury: 0,
+      cool: [0, 0, 0, 0],
+      dawn: 0,
       cd: [0, 0, 0],
       guard: 0,
       perfect: 0,
@@ -3772,7 +4747,9 @@
     }
     if (
       hit("skills") &&
-      ["sheet", "map", "continent", "play", "east", "sea"].includes(state)
+      ["sheet", "map", "continent", "play", "east", "sea", "home"].includes(
+        state,
+      )
     ) {
       skillScreen();
       return true;
@@ -3920,6 +4897,7 @@
     }
   }
   function bloodTick(dt) {
+    runicTick(dt);
     const b = battle;
     spirit(
       dt *
@@ -4012,6 +4990,7 @@
     }
   }
   function bloodFX() {
+    drawRunicFX();
     const b = battle;
     g.save();
     for (let l of b.plates) {
@@ -4019,6 +4998,11 @@
       rect(l.x + 1, l.y + 4, 44, l.src.h - 4, "#88eaff77");
     }
     for (let a of b.arcs) {
+      if (a.dawn) {
+        wire(a.x, a.y, a.a, a.b, gold, 6);
+        wire(a.x, a.y, a.a, a.b, white, 2);
+        continue;
+      }
       let x = a.x,
         y = a.y;
       for (let j = 1; j <= 8; j++) {
@@ -4132,6 +5116,7 @@
     g.restore();
   }
   function bloodHUD() {
+    runeHUD();
     rect(8, 28, 95, 4, ink);
     rect(9, 29, (93 * battle.mana) / spiritMax(), 2, cyan);
     for (let i = 0; i < 3; i++) {
@@ -4183,6 +5168,7 @@
   }
   function conversation(i, title, line, next, action = "Continue") {
     silence();
+    kinChat = state === "home";
     seaChat = state === "sea";
     eastChat = state === "east";
     dialog = { i, title, line, next, action };
@@ -4190,12 +5176,17 @@
   }
   function paintChat() {
     if (region >= 0) scene();
+    else if (kinChat) paintHome();
     else if (seaChat) drawSea();
     else if (eastChat) drawEast();
     else drawContinent();
     rect(0, 0, W, H, "#080c26ae");
     panel(12, 108, 456, 151);
-    if (dialog.i >= 13) sprite(seaAtlas, (dialog.i - 13) * 4, 78, 232, 113);
+    if (dialog.i === 20) face(22, 122, 114, 0);
+    else if (dialog.i >= 21) sprite(kindred, (dialog.i - 21) * 4, 77, 232, 110);
+    else if (dialog.i >= 16) sprite(kindred, dialog.i - 4, 77, 232, 110);
+    else if (dialog.i >= 13)
+      sprite(seaAtlas, (dialog.i - 13) * 4, 78, 232, 113);
     else if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
     else if (dialog.i === 9) actor(4, 22, 122, 114);
     else portraitW(dialog.i, 22, 122, 114);
@@ -4605,12 +5596,13 @@
       v = Number(hit("down")) - Number(hit("up"));
     if (combatMenus(ok, h, v)) return true;
     if (
-      ["play", "continent", "map", "east", "sea"].includes(state) &&
+      ["play", "continent", "map", "east", "sea", "home"].includes(state) &&
       hit("pack")
     ) {
       sheet();
       return true;
     }
+    if (eKeys(ok, h, v)) return true;
     if (seaKeys(ok && !hit("sword"), h, v, dt)) return true;
     if (emberKeys(ok, h, v, dt)) return true;
     if (state === "map" && hit("ferry")) {
@@ -4718,7 +5710,7 @@
     beacons = [];
     caches = [];
     found = 0;
-    required = 3;
+
     moon = 0;
     spawn = point(3, floor(n === 1 ? end : 0));
     gate = point(width - 3, floor(n === 1 ? 0 : end));
@@ -4992,9 +5984,9 @@
     playCheckpointSFX();
     burst(a.x, a.y - 20, cyan, 22);
     tell(
-      p.runes === 3
+      taskMet()
         ? "Passage opened • follow the gold"
-        : deviceName(i) + " • " + p.runes + "/3",
+        : deviceName(i) + " • " + goalName(),
     );
   }
   function woodTick() {
@@ -5013,7 +6005,7 @@
     });
     if (
       !guardian.active &&
-      p.runes === 3 &&
+      taskMet() &&
       abs(p.y - gate.y) < 25 &&
       p.ground &&
       abs(p.x - gate.x) < 248
@@ -5114,15 +6106,21 @@
     errands.forEach(({ x, y }, i) => {
       if (!(D.bits[region] & (1 << i))) {
         let yy = y - 19 + Math.sin(clock * 3) * 3;
-        gem(x, yy, 12, "#e78aff");
-        text(["♨", "●", "✦"][region], x, yy + 4, 11, white);
+        sprite(questArt, region, x, yy + 17, 34);
       }
     });
   }
   function woodBG() {
-    const backdrop = region >= 6 ? seaBG : region >= 3 ? emberScenery : scapes;
+    const backdrop =
+      region >= 9
+        ? hallows
+        : region >= 6
+          ? seaBG
+          : region >= 3
+            ? emberScenery
+            : scapes;
     let h = backdrop.height / 3;
-    if (region >= 6) {
+    if (seaLevel()) {
       g.drawImage(
         backdrop,
         ((backdrop.width - 400) * cam.x) / (worldW - W),
@@ -5166,6 +6164,7 @@
       );
   }
   function woodChart(scale) {
+    if (region >= 9) return kinChart(scale);
     if (region >= 6) return reefChart(scale);
     if (region >= 3) return eastChart(scale);
     g.save();
@@ -5180,7 +6179,7 @@
     g.restore();
     text(bosses[region], 267, 49, 14, gold, "left");
     printLines(missions[region], 267, 72, 188, 10);
-    text("◆ Task   " + p.runes + "/3", 267, 144, 10, cyan, "left");
+    text(goalName(), 267, 144, 10, cyan, "left");
     text(
       "◆ " + side[region][1] + " " + countJob(region) + "/3",
       267,
@@ -5368,19 +6367,24 @@
       ledge(x - 1, y, 2);
     }
     if (region >= 0)
-      return (region >= 6 ? reefStage : region >= 3 ? emberStage : woodStage)(
-        region,
-        {
-          slab,
-          ledge,
-          shaft,
-          mob,
-          sign,
-          item,
-          trap,
-          trail,
-        },
-      );
+      return (
+        region >= 9
+          ? homelandStage
+          : region >= 6
+            ? reefStage
+            : region >= 3
+              ? emberStage
+              : woodStage
+      )(region, {
+        slab,
+        ledge,
+        shaft,
+        mob,
+        sign,
+        item,
+        trap,
+        trail,
+      });
     // Rootfall Hollow. Each cut in the bedrock joins two playable floors.
     if (n === 3) {
       const floor = (x, y, w, h = 2) => slab(x, y, w, h);
@@ -5400,7 +6404,7 @@
         for (let j = y + 2; j < z; j += 2) item(x, j);
       }
       spawn = { x: 2.5 * T, y: 10 * T };
-      required = 3;
+
       floor(0, 10, 7);
       hill(7, 10, 5, -2);
       floor(12, 8, 6, 4);
@@ -5414,7 +6418,7 @@
       trail(5, 10, 2);
       for (let i = 0; i < 5; i++) item(7.5 + i, 9.8 - i * 0.4);
       mob(0, 15, 8, 13, 17);
-      sign(17, 8, "↓ into the roots • three seals below");
+      sign(17, 8, "↓ into the roots • find the horn below");
       ledge(24, 5, 5);
       trail(25, 5, 3);
       item(30, 8, "heart");
@@ -5432,7 +6436,7 @@
       mob(0, 36, 17, 31, 39);
       trap(29, 17, 1);
       floor(32, 12, 2, 5);
-      sign(22, 17, "West • bell seal    East • deep shaft");
+      sign(22, 17, "West • lost letter    East • deep shaft");
       floor(0, 25, 13);
       well(14.5, 25, 33);
       floor(16, 25, 21);
@@ -5499,7 +6503,7 @@
       sign(40, 17, "↑ to the arch   •   west passage sealed");
     } else {
       spawn = { x: 60, y: 432 };
-      required = 2;
+
       if (n === 0) {
         island(0, 18, 21);
         island(24, 18, 12);
@@ -5609,7 +6613,7 @@
         item(61, 15, "heart");
         mob(3, 57, 18, 46, 62);
       }
-      required = 3;
+
       if (n === 0) {
         room(10, 4, 10, 14);
         slab(10, 4, 10);
@@ -5774,7 +6778,6 @@
       mob(7, 25, 33, 24, 29);
       mob(4, 39, 49, 37, 44);
     } else {
-      required = 4;
       const first = land[0],
         end = first.w / T;
       first.w = 6.5 * T;
@@ -5792,9 +6795,9 @@
         9,
         18,
         [
-          "↓ Drowned docks • recover the lamp",
+          "↓ Drowned docks • find the compass",
           "↓ Machine hall • restart the bellows",
-          "↓ Ice crypt • find the sun mirror",
+          "↓ Ice crypt • optional relic",
         ][n],
       );
       // Solid shelves are split at each shaft. The entire loop is reversible.
@@ -6032,6 +7035,8 @@
   }
   function damage(e, n) {
     if (e.hp <= 0) return;
+    if (battle.dawn <= 0)
+      battle.fury = Math.min(100, battle.fury + Math.min(e.hp, n) * 5);
     e.hp -= n;
     e.hurt = 0.14;
     freeze = 0.045;
@@ -6105,7 +7110,7 @@
       p[k] = Math.max(0, (p[k] || 0) - dt);
     const dx = +held("right") - held("left"),
       dy = +held("down") - held("up");
-    if (region >= 6) {
+    if (seaLevel()) {
       if (hit("sword")) p.queue = 0.15;
       swim(dt, dx, dy);
     } else {
@@ -6269,7 +7274,7 @@
       p.chain = 0.61;
       p.cut = (p.combo === 2 ? 0.32 : 0.225) + (weaponType() === 2 ? 0.11 : 0);
       battle.flame = false;
-      if (weaponType() === 3 && !(region < 6 && held("down") && !p.ground)) {
+      if (weaponType() === 3 && !(!seaLevel() && held("down") && !p.ground)) {
         for (let slope of D.weapon === 7 ? [-68, 0, 68] : [0]) {
           fire(p.x, p.y - 17, p.d * 430, slope);
           Object.assign(shots.at(-1), {
@@ -6286,7 +7291,7 @@
       }
       p.hit = new Set();
       playAttackSFX();
-      if (region < 6 && held("down") && !p.ground && !p.rope) {
+      if (!seaLevel() && held("down") && !p.ground && !p.rope) {
         p.dive = true;
         p.u = 510;
       }
@@ -6367,19 +7372,19 @@
           }
           if (stage === 0 && a.y > 22 * T) once(8);
           if (stage === 1 && a.y > 22 * T) once(11);
-          if (stage !== 3 && a.y > 22 * T)
+          if (questItem(a)) tell("Trail open • seek the guardian");
+          else {
+            earn(14, 12);
+            spirit(30);
+            tell("Relic • +14 XP  +12 gold  +30 spirit");
+          }
+          if (stage !== 3 && a.y > 22 * T && stage !== 2)
             tell(
               [
-                "Lamp recovered • take the purple lift",
+                "Compass recovered • take the purple lift",
                 "Bellows lit • take the purple lift",
                 "Mirror shattered • take the purple lift",
               ][stage],
-            );
-          else
-            tell(
-              p.runes === required
-                ? "All seals found • reach the arch"
-                : "Sun seal • " + p.runes + " of " + required,
             );
         }
         if (a.k === "heart") {
@@ -6390,9 +7395,9 @@
           secret = true;
           stars += 25;
           if (region >= 0) {
-            D.chests.push(region + "-" + a.x / T);
+            D.chests.push(a.id || region + "-" + a.x / T);
             earn(20, 25);
-            if (region >= 6) {
+            if (seaLevel()) {
               let id = [41, 3, 42].indexOf(a.x / T);
               tell(
                 [
@@ -6408,11 +7413,14 @@
                 ][(region - 6) * 3 + id] + "   +25 gold",
               );
             } else tell("Treasury • 25 coins and 20 XP");
-          } else tell("Hidden crown!   +25");
+          } else tell("Hidden chest!   +25");
         }
         if (a.k === "star") {
           stars++;
-          if (!chamber) earn(1, 1);
+          if (!chamber) {
+            earn(1, 1);
+            spirit(3);
+          }
         }
       }
   }
@@ -6434,7 +7442,8 @@
       }
       e.cd -= dt;
       e.hurt -= dt;
-      if (region >= 6 && e.boss) leviathan(e, dt);
+      if (region >= 9 && e.boss) kinBoss(e, dt);
+      else if (region >= 6 && e.boss) leviathan(e, dt);
       else if (e.k >= 4) {
         if (e.k === 5 || e.k === 7)
           e.y = e.base + Math.sin(time * 3 + e.phase) * 12;
@@ -6528,7 +7537,7 @@
         e.x = clamp(e.x, e.a, e.b);
         if (e.k === 0) e.rush = 0;
       }
-      if (e.k === 1 && !(region >= 6 && e.boss))
+      if (e.k === 1 && !(seaLevel() && e.boss))
         e.y = e.base + Math.sin(time * 3 + e.phase) * 16;
       let vertical = p.y > e.y - e.h - 2 && p.y - 29 < e.y;
       if (
@@ -6611,6 +7620,13 @@
             s.y < e.y + 3
           ) {
             if (s.pierce?.has(e)) continue;
+            if (s.flame) {
+              if (s.wave.has(e)) continue;
+              s.wave.add(e);
+              damage(e, s.power + (e.chill > 0 ? 4 : 0));
+              burst(e.x, e.y - 15, "#ff8e38", 5);
+              continue;
+            }
             damage(e, s.power || 1 + Number(wear(2)));
             if (wear(12)) spirit(5);
             if (s.ice) frost(e);
@@ -7091,7 +8107,13 @@
     for (let r of ropes)
       rect(r.x * scale, r.y * scale, 1, (r.end - r.y) * scale, gold);
     for (let a of loot)
-      if (!a.got && a.k === "rune") gem(a.x * scale, a.y * scale - 2, 4, cyan);
+      if (!a.got && a.k === "rune")
+        gem(
+          a.x * scale,
+          a.y * scale - 2,
+          questItem(a) ? 5 : 2,
+          questItem(a) ? cyan : gold,
+        );
     for (let a of doors)
       rect(a.x * scale - 2, a.y * scale - 6, 4, 6, "#dc85ff");
     for (let a of beacons)
@@ -7130,14 +8152,15 @@
       text("↑ Purple lift returns to daylight", 300, 198, 9, cyan);
     }
     text("◆ Alice", 60, 245, 10);
-    text("◆ Seals " + p.runes + "/" + required, 165, 245, 10, cyan);
+    text(progressText(), 165, 245, 10, cyan);
+    text(goalName(), 240, 225, 10, gold);
     text("■ Doors", 278, 245, 10, "#e69efa");
     text("◆ Exit", 390, 245, 10, gold);
     text("TAB / TAP TO RETURN", 240, 262, 9);
   }
   function unlocked() {
     if (chamber) return chamber.solved;
-    return p.runes === required && claim;
+    return taskMet() && claim;
   }
   function update(dt) {
     clock += dt;
@@ -7238,17 +8261,20 @@
     if (state === "pause") {
       if (hit("restart")) level(stage, region);
       else if (hit("up"))
-        region >= 6
-          ? soundings()
-          : region >= 3
-            ? eastMap()
-            : region >= 0
-              ? continent()
-              : overworld();
+        region >= 9
+          ? homelandMap()
+          : region >= 6
+            ? soundings()
+            : region >= 3
+              ? eastMap()
+              : region >= 0
+                ? continent()
+                : overworld();
       else if (ok) state = "play";
       return;
     }
     if (freeze > 0) {
+      for (let i = 0; i < 4; i++) if (hit("spell" + i)) battle.queuedRune = i;
       freeze -= dt;
       return;
     }
@@ -7268,8 +8294,8 @@
         job(region, true);
         return;
       }
-      if (region >= 0 && byDevice() >= 0) {
-        if (region >= 6) {
+      if (region >= 0 && region < 9 && byDevice() >= 0) {
+        if (seaLevel()) {
           let a = devices[byDevice()];
           if (!a.on) startLock(a);
         } else if (region >= 3) eastObjective(devices[byDevice()]);
@@ -7286,7 +8312,8 @@
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    if (region >= 6) reefTick();
+    if (region >= 9) kinTick(dt);
+    else if (region >= 6) reefTick();
     else if (region >= 3) eastTick();
     else if (region >= 0) woodTick();
     else if (chamber) vaultTick(dt);
@@ -7320,7 +8347,8 @@
       unlocked()
     ) {
       if (region >= 0) {
-        if (region >= 6) surfaceBell();
+        if (region >= 9) homeEnd();
+        else if (region >= 6) surfaceBell();
         else if (region >= 3) clearEast();
         else finishWood();
         return;
@@ -7494,6 +8522,9 @@
               ["#041422", "#0b3547", "#126465", "#35be9e"],
               ["#0c0828", "#322050", "#733779", "#e57bbc"],
               ["#040822", "#142446", "#254966", "#708ba8"],
+              ["#170f22", "#55332d", "#8b5340", "#cf875c"],
+              ["#121837", "#344061", "#536e93", "#91bfd2"],
+              ["#130e32", "#453569", "#755293", "#b078d6"],
             ][region]
           : y < 12 * T
             ? ["#28182a", "#523034", "#764136", "#a76040"]
@@ -7909,7 +8940,8 @@
       if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
     }
     arch(gate.x, gate.y, unlocked());
-    if (region >= 6) reefProps();
+    if (region >= 9) kinProps();
+    else if (region >= 6) reefProps();
     else if (region >= 3) eastProps();
     else if (region >= 0) woodProps();
     else if (chamber) vaultDraw();
@@ -7946,23 +8978,7 @@
       );
       gem(flag.x, flag.y - 51, 4);
     }
-    for (let a of loot)
-      if (!a.got) {
-        let y = a.y + Math.sin(time * 4 + a.x) * 2;
-        if (a.k === "heart") heart(a.x, y);
-        else if (a.k === "secret") text("♛", a.x, y + 6, 22, gold);
-        else if (a.k === "rune") {
-          g.strokeStyle = ink;
-          g.lineWidth = 4;
-          g.beginPath();
-          g.arc(a.x, y, 11, 0, 7);
-          g.stroke();
-          g.strokeStyle = gold;
-          g.lineWidth = 2;
-          g.stroke();
-          gem(a.x, y, 8, cyan);
-        } else gem(a.x, y, 5);
-      }
+    for (let a of loot) if (!a.got) showItem(a);
     for (let e of foes)
       if (
         e.hp > 0 &&
@@ -7978,32 +8994,38 @@
         if (e.k >= 2 && e.wind <= 0 && e.rush <= 0) f %= 2;
         if (e.hurt > 0) g.filter = "brightness(220%)";
         sprite(
-          region >= 6
-            ? seaAtlas
-            : region >= 3
-              ? emberAtlas
-              : region >= 0
-                ? forest
-                : e.k < 4
-                  ? beasts
-                  : wild,
-          (region >= 6
+          region >= 9
+            ? kindred
+            : region >= 6
+              ? seaAtlas
+              : region >= 3
+                ? emberAtlas
+                : region >= 0
+                  ? forest
+                  : e.k < 4
+                    ? beasts
+                    : wild,
+          (region >= 9
             ? e.boss
-              ? region - 6
-              : e.k === 0
-                ? 0
-                : e.k === 1
-                  ? 1
-                  : 2
-            : region >= 3
+              ? region - 9
+              : [0, 1, 2, 2, 2, 1, 0, 2][e.k]
+            : region >= 6
               ? e.boss
-                ? region - 3
-                : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
-              : region >= 0
+                ? region - 6
+                : e.k === 0
+                  ? 0
+                  : e.k === 1
+                    ? 1
+                    : 2
+              : region >= 3
                 ? e.boss
-                  ? region
-                  : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
-                : e.k % 4) *
+                  ? region - 3
+                  : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
+                : region >= 0
+                  ? e.boss
+                    ? region
+                    : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
+                  : e.k % 4) *
             4 +
             f,
           e.x,
@@ -8026,6 +9048,18 @@
         }
       }
     for (let s of shots) {
+      if (s.flame) {
+        wire(
+          s.x - 22 * Math.sign(s.v),
+          s.y - s.u * 0.05,
+          s.x,
+          s.y,
+          "#ff5324",
+          6,
+        );
+        wire(s.x - 10 * Math.sign(s.v), s.y, s.x, s.y, gold, 3);
+        continue;
+      }
       if (s.arrow) {
         const d = Math.sign(s.v);
         wire(s.x - 14 * d, s.y, s.x, s.y, gold, 2);
@@ -8045,7 +9079,14 @@
       rect(s.x - Math.sign(s.v) * 9, s.y, 3, 2, c);
     }
     bloodFX();
-    if (drop) gem(drop.x, drop.y - 33 + Math.sin(clock * 6) * 4, 13, gold);
+    if (drop)
+      sprite(
+        spoils,
+        region < 0 ? [8, 15, 6, 0][stage] : 3,
+        drop.x,
+        drop.y - 14 + Math.sin(clock * 4) * 3,
+        39,
+      );
     let birdY = pip.y + Math.sin(clock * 6) * 3;
     sprite(beasts, 4 + (Math.floor(clock * 8) % 4), pip.x, birdY, 26, -p.d);
     rect(pip.x - 5, birdY - 10, 10, 2, gold);
@@ -8069,7 +9110,7 @@
                     ? 1
                     : 0;
       if (p.ground) rect(p.x - 10, p.y - 1, 20, 2, "#15102fa0");
-      if (region >= 6) {
+      if (seaLevel()) {
         g.save();
         g.translate(p.x, p.y - 18);
         g.rotate(p.d * clamp(abs(p.v) / 210, 0, 0.82));
@@ -8077,7 +9118,7 @@
       }
       sprite(
         hero,
-        region >= 6 && !p.cut
+        seaLevel() && !p.cut
           ? 4 + (Math.floor(time * 7) % 8)
           : ride?.duck
             ? 1
@@ -8087,7 +9128,7 @@
         48,
         p.d,
       );
-      if (region >= 6) g.restore();
+      if (seaLevel()) g.restore();
       if (D.armour !== 8) {
         const tone = ["", "#83ccff", "#76f799", "#d690ff", gold, cyan, white][
           D.armour === 26 ? 5 : D.armour - 8
@@ -8138,12 +9179,11 @@
     g.save();
     if (navigator.maxTouchPoints) g.translate(0, 26);
     panel(346, 7, 127, 20);
-    gem(359, 17, 6);
+    sprite(spoils, 0, 357, 26, 17);
     text(String(stars).padStart(3, "0"), 381, 21, 11);
-    gem(413, 17, 7, cyan);
-    text(p.runes + " / " + required, 442, 21, 11);
+    text(progressText(), 436, 20, 9, cyan);
     g.restore();
-    if (region >= 6) {
+    if (seaLevel()) {
       panel(172, 30, 136, 16);
       text(
         "AIR " + Math.ceil(p.air),
@@ -8155,7 +9195,7 @@
       rect(221, 36, 80, 5, ink);
       rect(221, 36, (80 * p.air) / airMax(), 5, p.air < 8 ? "#ff7755" : cyan);
     }
-    if (region >= 6) {
+    if (seaLevel()) {
       rect(221, 42, 80 * (1 - p.kick / 0.72), 2, gold);
     }
     let boss = !chamber && guardian.active && guardian.hp > 0 ? guardian : null;
@@ -8218,18 +9258,12 @@
         ? "↑ • take shortcut"
         : "Shortcut • discover the other door";
     if (abs(p.x - gate.x) < 75 && !unlocked())
-      hint =
-        p.runes < required
-          ? "Missing seal • follow the cyan marker"
-          : drop
-            ? "Collect " + gifts[stage]
-            : "Defeat " + guardians[stage];
-    let target =
-      region >= 0
-        ? devices.slice(0, 3).find((a) => !a.on) || gate
-        : loot
-            .filter((a) => !a.got && a.k === "rune")
-            .sort((a, b) => abs(a.x - p.x) - abs(b.x - p.x))[0] || gate;
+      hint = !taskMet()
+        ? goalName()
+        : drop
+          ? "Collect " + gifts[stage]
+          : "Defeat " + guardians[stage];
+    let target = chamber ? gate : goalTarget();
     let tx = target.x - cam.x,
       ty = target.y - cam.y;
     if (tx < 8 || tx > 472 || ty < 8 || ty > 262) {
@@ -8239,7 +9273,15 @@
     }
     if (region >= 0) {
       let i = byDevice();
-      if (region >= 6 && p.air < 8) hint = "Low air • find a bubble vent";
+      if (region >= 9) {
+        if (kinNear() && !kinReady())
+          hint =
+            region === 11 ? "Cast the carved runes in order • L" : kinGoal();
+        else if (region === 10 && !kinReady())
+          hint = "Brazier • " + Math.ceil(kin.flame) + "s for swift bonus";
+        else hint = hint || kinGoal();
+      } else if (region >= 6 && p.air < 8)
+        hint = "Low air • find a bubble vent";
       else if (
         region >= 3 &&
         veins.some(
@@ -8251,12 +9293,11 @@
       else if (i >= 0)
         hint = "↑ " + deviceName(i) + (devices[i].on ? " • lit" : "");
       else if (abs(p.x - gate.x) < 75 && abs(p.y - gate.y) < 60 && !unlocked())
-        hint =
-          p.runes < 3
-            ? "Find all three markers • Tab"
-            : drop
-              ? "Collect the key"
-              : "Defeat " + bosses[region];
+        hint = !taskMet()
+          ? goalName()
+          : drop
+            ? "Collect the key"
+            : "Defeat " + bosses[region];
       else if (abs(p.x - gate.x) < 75 && abs(p.y - gate.y) >= 60) hint = "";
     } else if (atVault()) {
       hint = ready(stage)
@@ -8271,11 +9312,8 @@
         .replace("Hold Z", "Hold LEAP")
         .replace("C • throw star", "STAR • throw")
         .replace("↓ + X", "↓ + CUT");
-    if (notice > 0 || hint || time < 1.7) {
-      let s =
-          notice > 0
-            ? message
-            : hint || (region >= 0 ? towns[region] : names[stage]),
+    if (notice > 0 || hint || time < 3) {
+      let s = notice > 0 ? message : hint || goalName(),
         w = s.length * 6.1 + 20;
       if (navigator.maxTouchPoints) return touchHint(s);
       panel(240 - w / 2, 237, w, 21);
@@ -8288,7 +9326,10 @@
   }
   // Title art is drawn at native canvas resolution. Keep the type and sparks
   // separate so the menu stays legible and only the highlights move.
-  let cover, themeFailed = false, readyArt = 0, artCount = 0;
+  let cover,
+    themeFailed = false,
+    readyArt = 0,
+    artCount = 0;
   const returning = (() => {
     try {
       return localStorage.getItem("alice-knocks") === "heard";
@@ -8296,7 +9337,9 @@
       return false;
     }
   })();
-  const stillSky = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const stillSky = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  )?.matches;
   function sparkle(x, y, r, color) {
     g.save();
     g.translate(x, y);
@@ -8305,7 +9348,7 @@
     g.beginPath();
     g.moveTo(0, -1);
     for (let i = 0; i < 4; i++) {
-      g.quadraticCurveTo(.065, -.065, 1, 0);
+      g.quadraticCurveTo(0.065, -0.065, 1, 0);
       g.rotate(Math.PI / 2);
     }
     g.fill();
@@ -8317,27 +9360,38 @@
     g.drawImage(cover, 0, 0, W, H);
     for (let i = 0; i < 42; i++) {
       const x = (i * 137 + 12) % 263;
-      const y = 255 - (i * 79 + t * (2 + i % 4)) % 250;
-      g.globalAlpha = .38 + .34 * Math.sin(t * 1.6 + i);
-      sparkle(x, y, 1 + (i % 4) * .47, i % 3 ? white : cyan);
+      const y = 255 - ((i * 79 + t * (2 + (i % 4))) % 250);
+      g.globalAlpha = 0.38 + 0.34 * Math.sin(t * 1.6 + i);
+      sparkle(x, y, 1 + (i % 4) * 0.47, i % 3 ? white : cyan);
     }
     g.globalAlpha = 1;
-    sparkle(274, 36, 5 + 7 * Math.pow(Math.cos(t * .86), 8), "#fffce7");
+    sparkle(274, 36, 5 + 7 * Math.pow(Math.cos(t * 0.86), 8), "#fffce7");
     sparkle(315, 58, 3 + 3 * Math.cos(t * 1.8), white);
     g.translate(121, 0);
     const metal = g.createLinearGradient(0, 55, 0, 108);
-    ["#fffde6", "#ffe9a6", "#ffcc66", "#e99032", "#fff5ac"].forEach(
-      (c, i) => metal.addColorStop(i / 4, c),
+    ["#fffde6", "#ffe9a6", "#ffcc66", "#e99032", "#fff5ac"].forEach((c, i) =>
+      metal.addColorStop(i / 4, c),
     );
     // Wings framing the north star
     for (let d of [-1, 1]) {
       g.save();
       g.scale(d, 1);
       for (let i = 0; i < 3; i++) {
-        let y = 32 + i * 4, w = 43 - i * 9;
-        poly(i ? "#db963e" : gold, 7, y, w, y - 7 + i * 2, w - 7, y - 1 + i, 7, y + 2);
+        let y = 32 + i * 4,
+          w = 43 - i * 9;
+        poly(
+          i ? "#db963e" : gold,
+          7,
+          y,
+          w,
+          y - 7 + i * 2,
+          w - 7,
+          y - 1 + i,
+          7,
+          y + 2,
+        );
       }
-      wire(47, 31, 84, 31, "#b58a51", .6);
+      wire(47, 31, 84, 31, "#b58a51", 0.6);
       sparkle(88, 31, 2.6, gold);
       g.restore();
     }
@@ -8358,36 +9412,63 @@
     g.fillStyle = metal;
     g.fillText("ALICE", 0, 103, 213);
     sparkle(-72, 59, 4 + 4 * Math.sin(t * 1.4), white);
-    text("V A L K Y R I E   S T A R", 0, 123, 11, "#fff1c4", "center", "Georgia, serif");
+    text(
+      "V A L K Y R I E   S T A R",
+      0,
+      123,
+      11,
+      "#fff1c4",
+      "center",
+      "Georgia, serif",
+    );
     for (let d of [-1, 1]) {
-      wire(7*d, 134, 82*d, 134, "#be9056", .65);
-      sparkle(86*d, 134, 2.5, gold);
+      wire(7 * d, 134, 82 * d, 134, "#be9056", 0.65);
+      sparkle(86 * d, 134, 2.5, gold);
     }
     gem(0, 134, 4, cyan);
-    const glow = .5 + .5 * Math.cos(t * 2);
+    const glow = 0.5 + 0.5 * Math.cos(t * 2);
     g.shadowBlur = 7 + glow * 8;
     g.shadowColor = "#40caff";
-    poly("#ffe493", -91,171,-81,158,81,158,91,171,81,184,-81,184);
+    poly("#ffe493", -91, 171, -81, 158, 81, 158, 91, 171, 81, 184, -81, 184);
     g.shadowBlur = 0;
-    const enamel = g.createLinearGradient(0,159,0,183);
-    enamel.addColorStop(0,"#205382");
-    enamel.addColorStop(.5,"#122b55");
-    enamel.addColorStop(1,"#090f2b");
-    poly(enamel,-89,171,-80,159,80,159,89,171,80,183,-80,183);
-    for (let d of [-1,1]) gem(d*76,171,4,cyan);
-    text(returning ? "CONTINUE" : "BEGIN JOURNEY",0,175,12,white,"center","Georgia, serif");
-    const prompt = readyArt === artCount
-      ? "ENTER  /  TAP"
-      : "LOADING  " + Math.floor(readyArt * 100 / artCount) + "%";
-    text(prompt,0,198,8,"#ddefff");
-    const music = themeFailed ? "NO AUDIO" : muted ? "UNMUTE" :
-      !audioCtx ? "PLAY THEME" : !buses.starlight ? "LOADING" : "MUTE";
-    for (let [x, label] of [[-49,"V   STORY"], [49,"M   "+music]]) {
-      rect(x-45,210,90,19,"#040e27e3");
-      rect(x-45,210,90,1,"#537b9b");
-      text(label,x,223,9,cyan);
+    const enamel = g.createLinearGradient(0, 159, 0, 183);
+    enamel.addColorStop(0, "#205382");
+    enamel.addColorStop(0.5, "#122b55");
+    enamel.addColorStop(1, "#090f2b");
+    poly(enamel, -89, 171, -80, 159, 80, 159, 89, 171, 80, 183, -80, 183);
+    for (let d of [-1, 1]) gem(d * 76, 171, 4, cyan);
+    text(
+      returning ? "CONTINUE" : "BEGIN JOURNEY",
+      0,
+      175,
+      12,
+      white,
+      "center",
+      "Georgia, serif",
+    );
+    const prompt =
+      readyArt === artCount
+        ? "ENTER  /  TAP"
+        : "LOADING  " + Math.floor((readyArt * 100) / artCount) + "%";
+    text(prompt, 0, 198, 8, "#ddefff");
+    const music = themeFailed
+      ? "NO AUDIO"
+      : muted
+        ? "UNMUTE"
+        : !audioCtx
+          ? "PLAY THEME"
+          : !buses.starlight
+            ? "LOADING"
+            : "MUTE";
+    for (let [x, label] of [
+      [-49, "V   STORY"],
+      [49, "M   " + music],
+    ]) {
+      rect(x - 45, 210, 90, 19, "#040e27e3");
+      rect(x - 45, 210, 90, 1, "#537b9b");
+      text(label, x, 223, 9, cyan);
     }
-    text("THE DROWNED CHOIR   •   R7D.1",0,256,8,"#e2d4b8");
+    text("BLOODLINES   •   R7E", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -8398,9 +9479,16 @@
     if (state === "east") {
       drawEast();
       bellButton();
+      homeButton();
       return;
     }
-    if (state === "sea") return drawSea();
+    if (state === "runes") return drawGrimoire();
+    if (state === "home") return paintHome();
+    if (state === "sea") {
+      drawSea();
+      homeButton();
+      return;
+    }
     if (state === "lock") return drawLock();
     if (state === "mechanism") {
       paintDials();
@@ -8426,6 +9514,7 @@
       drawContinent();
       emberButton();
       bellButton();
+      homeButton();
       return;
     }
     if (state === "letter") {
@@ -8456,6 +9545,7 @@
       drawMap();
       emberButton();
       bellButton();
+      homeButton();
       return;
     }
     if (state === "chart") {
@@ -8492,7 +9582,7 @@
       pause
         ? "Arrows • move & climb    Space • jump"
         : dead
-          ? "The seals are waiting. Try a higher path."
+          ? "Check the map for your next objective."
           : stars +
             " stars    •    " +
             (secret ? "Hidden crown found" : "Hidden crown missed"),
@@ -8576,6 +9666,12 @@
       "art/abyss.webp",
       "art/tide.webp",
       "art/starlight.webp",
+      "art/spoils.webp",
+      "art/kindred.webp",
+      "art/homeland.webp",
+      "art/hallows.webp",
+      "art/quest.webp",
+      "art/archer.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -8617,12 +9713,18 @@
         seaBG,
         seaAtlas,
         cover,
+        spoils,
+        kindred,
+        homeland,
+        hallows,
+        questArt,
+        archerArt,
       ] = images;
       requestAnimationFrame(loop);
     })
     .catch((e) => {
       console.error(e);
-      panel(72,117,336,30);
+      panel(72, 117, 336, 30);
       text("Unable to load artwork. Reload to retry.", 240, 135);
     });
 })();
