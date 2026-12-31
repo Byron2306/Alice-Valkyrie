@@ -45,6 +45,7 @@
   let mixKey = "";
   function loadSound() {
     for (const [key, url] of Object.entries({
+      starlight: "audio/starlight.mp3",
       cast0: "audio/cast0.mp3",
       cast1: "audio/cast1.mp3",
       cast2: "audio/cast2.mp3",
@@ -60,7 +61,7 @@
         .then((bytes) => audioCtx.decodeAudioData(bytes))
         .then((buffer) => {
           samples[key] = buffer;
-          if (key === "day" || key === "deep") {
+          if (["day", "deep", "starlight"].includes(key)) {
             const node = audioCtx.createBufferSource(),
               bus = audioCtx.createGain();
             bus.gain.value = 0;
@@ -74,7 +75,14 @@
             mix();
           }
         })
-        .catch(() => console.warn("Audio unavailable:", key));
+        .catch(() => {
+          if (key === "starlight") {
+            themeFailed = true;
+            mixKey = "";
+            mix();
+          }
+          console.warn("Audio unavailable:", key);
+        });
     }
   }
   // The performance is a single local sound bank. Cue boundaries sit in pauses.
@@ -1043,12 +1051,14 @@
         stage === 1 ||
         p.y > 22 * T ||
         (stage === 3 && p.y > 12 * T));
-    const key = String(deep) + state;
+    const opening = ["title", "intro", "map"].includes(state) && !themeFailed;
+    const track = opening ? "starlight" : deep ? "deep" : "day";
+    const key = track + state;
     if (key === mixKey) return;
     mixKey = key;
     for (const [name, b] of Object.entries(buses))
       b.gain.setTargetAtTime(
-        (name === "deep") === deep
+        name === track
           ? speech
             ? 0.2
             : state === "pause" || state === "chart"
@@ -1188,7 +1198,12 @@
     KeyM: "sound",
   };
   function press(k) {
-    if (!audioCtx && window.AudioContext) initAudio();
+    const firstListen = !audioCtx && state === "title" && k === "sound";
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) initAudio();
+    if (firstListen) {
+      audioCtx?.resume();
+      return;
+    }
     if (audioCtx && !muted) audioCtx.resume();
     if (!held(k)) tap.add(k);
     down.add(k);
@@ -1264,6 +1279,13 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (state === "title") {
+      const option = y >= 205 && y <= 236 && x < 222;
+      const key = option ? (x < 121 ? "voice" : "sound") : "ok";
+      press(key);
+      down.delete(key);
+      return;
+    }
     if (seaTap(x, y)) return;
     if (emberTap(x, y)) return;
     if (skillTap(x, y)) return;
@@ -8264,6 +8286,111 @@
     panel(132, 225, 174, 43);
     printLines(msg, 139, 238, 160, 9);
   }
+  // Title art is drawn at native canvas resolution. Keep the type and sparks
+  // separate so the menu stays legible and only the highlights move.
+  let cover, themeFailed = false, readyArt = 0, artCount = 0;
+  const returning = (() => {
+    try {
+      return localStorage.getItem("alice-knocks") === "heard";
+    } catch {
+      return false;
+    }
+  })();
+  const stillSky = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  function sparkle(x, y, r, color) {
+    g.save();
+    g.translate(x, y);
+    g.scale(r, r);
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(0, -1);
+    for (let i = 0; i < 4; i++) {
+      g.quadraticCurveTo(.065, -.065, 1, 0);
+      g.rotate(Math.PI / 2);
+    }
+    g.fill();
+    g.restore();
+  }
+  function titleScreen() {
+    const t = stillSky ? 0 : clock;
+    g.save();
+    g.drawImage(cover, 0, 0, W, H);
+    for (let i = 0; i < 42; i++) {
+      const x = (i * 137 + 12) % 263;
+      const y = 255 - (i * 79 + t * (2 + i % 4)) % 250;
+      g.globalAlpha = .38 + .34 * Math.sin(t * 1.6 + i);
+      sparkle(x, y, 1 + (i % 4) * .47, i % 3 ? white : cyan);
+    }
+    g.globalAlpha = 1;
+    sparkle(274, 36, 5 + 7 * Math.pow(Math.cos(t * .86), 8), "#fffce7");
+    sparkle(315, 58, 3 + 3 * Math.cos(t * 1.8), white);
+    g.translate(121, 0);
+    const metal = g.createLinearGradient(0, 55, 0, 108);
+    ["#fffde6", "#ffe9a6", "#ffcc66", "#e99032", "#fff5ac"].forEach(
+      (c, i) => metal.addColorStop(i / 4, c),
+    );
+    // Wings framing the north star
+    for (let d of [-1, 1]) {
+      g.save();
+      g.scale(d, 1);
+      for (let i = 0; i < 3; i++) {
+        let y = 32 + i * 4, w = 43 - i * 9;
+        poly(i ? "#db963e" : gold, 7, y, w, y - 7 + i * 2, w - 7, y - 1 + i, 7, y + 2);
+      }
+      wire(47, 31, 84, 31, "#b58a51", .6);
+      sparkle(88, 31, 2.6, gold);
+      g.restore();
+    }
+    sparkle(0, 34, 16, "#ffd179");
+    sparkle(0, 34, 10, "#fffce6");
+    gem(0, 34, 4, cyan);
+    g.textAlign = "center";
+    g.font = "900 69px Georgia, 'Times New Roman', serif";
+    g.lineJoin = "round";
+    g.lineWidth = 5;
+    g.strokeStyle = "#090b28";
+    g.strokeText("ALICE", 0, 105, 213);
+    g.fillStyle = "#813c26";
+    g.fillText("ALICE", 0, 106, 213);
+    g.lineWidth = 1;
+    g.strokeStyle = "#ffeda6";
+    g.strokeText("ALICE", 0, 103, 213);
+    g.fillStyle = metal;
+    g.fillText("ALICE", 0, 103, 213);
+    sparkle(-72, 59, 4 + 4 * Math.sin(t * 1.4), white);
+    text("V A L K Y R I E   S T A R", 0, 123, 11, "#fff1c4", "center", "Georgia, serif");
+    for (let d of [-1, 1]) {
+      wire(7*d, 134, 82*d, 134, "#be9056", .65);
+      sparkle(86*d, 134, 2.5, gold);
+    }
+    gem(0, 134, 4, cyan);
+    const glow = .5 + .5 * Math.cos(t * 2);
+    g.shadowBlur = 7 + glow * 8;
+    g.shadowColor = "#40caff";
+    poly("#ffe493", -91,171,-81,158,81,158,91,171,81,184,-81,184);
+    g.shadowBlur = 0;
+    const enamel = g.createLinearGradient(0,159,0,183);
+    enamel.addColorStop(0,"#205382");
+    enamel.addColorStop(.5,"#122b55");
+    enamel.addColorStop(1,"#090f2b");
+    poly(enamel,-89,171,-80,159,80,159,89,171,80,183,-80,183);
+    for (let d of [-1,1]) gem(d*76,171,4,cyan);
+    text(returning ? "CONTINUE" : "BEGIN JOURNEY",0,175,12,white,"center","Georgia, serif");
+    const prompt = readyArt === artCount
+      ? "ENTER  /  TAP"
+      : "LOADING  " + Math.floor(readyArt * 100 / artCount) + "%";
+    text(prompt,0,198,8,"#ddefff");
+    const music = themeFailed ? "NO AUDIO" : muted ? "UNMUTE" :
+      !audioCtx ? "PLAY THEME" : !buses.starlight ? "LOADING" : "MUTE";
+    for (let [x, label] of [[-49,"V   STORY"], [49,"M   "+music]]) {
+      rect(x-45,210,90,19,"#040e27e3");
+      rect(x-45,210,90,1,"#537b9b");
+      text(label,x,223,9,cyan);
+    }
+    text("THE DROWNED CHOIR   •   R7D.1",0,256,8,"#e2d4b8");
+    g.restore();
+  }
+
   function draw() {
     document
       .querySelector("nav")
@@ -8322,33 +8449,7 @@
       return;
     }
     if (state === "title") {
-      scenery();
-      rect(0, 0, W, H, "#13052b28");
-      sprite(hero, 0, 362, 238, 232);
-      g.font = "900 66px Georgia,serif";
-      g.textAlign = "center";
-      g.strokeStyle = ink;
-      g.lineWidth = 6;
-      g.lineJoin = "round";
-      g.strokeText("ALICE", 149, 104);
-      let fill = g.createLinearGradient(0, 58, 0, 105);
-      ["#fffde4", "#ffed87", "#ffad36", "#fff7ab"].forEach((c, i) =>
-        fill.addColorStop(i / 3, c),
-      );
-      g.fillStyle = fill;
-      g.fillText("ALICE", 149, 101);
-      panel(35, 111, 228, 30);
-      text("V A L K Y R I E   S T A R", 149, 131, 13, gold);
-      text("DROWNED CHOIR • R7D", 149, 160, 12);
-      panel(69, 190, 160, 27);
-      text(
-        "▶  BEGIN JOURNEY",
-        149,
-        208,
-        12,
-        Math.sin(clock * 4) > 0 ? gold : white,
-      );
-      text("ENTER / TAP    V • STORY    K • PATHS IN GAME", 149, 235, 9);
+      titleScreen();
       return;
     }
     if (state === "map") {
@@ -8474,10 +8575,19 @@
       "art/bell.webp",
       "art/abyss.webp",
       "art/tide.webp",
-    ].map((src) => {
+      "art/starlight.webp",
+    ].map((src, _, files) => {
       const img = new Image();
+      artCount = files.length;
       img.src = src;
-      return img.decode().then(() => img);
+      return img.decode().then(() => {
+        readyArt++;
+        if (src === "art/starlight.webp") cover = img;
+        // Paint the opening while large stage atlases are still decoding.
+        // Begin requests stay queued until the regular game loop starts.
+        if (cover) titleScreen();
+        return img;
+      });
     }),
   )
     .then((images) => {
@@ -8506,11 +8616,13 @@
         seaMap,
         seaBG,
         seaAtlas,
+        cover,
       ] = images;
       requestAnimationFrame(loop);
     })
     .catch((e) => {
       console.error(e);
+      panel(72,117,336,30);
       text("Unable to load artwork. Reload to retry.", 240, 135);
     });
 })();
