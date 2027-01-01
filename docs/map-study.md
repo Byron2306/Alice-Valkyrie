@@ -33,3 +33,13 @@ Run `node tests/routes.cjs --geometry` and `node tests/routes.cjs` for the scrip
 The walls, roots and archways sit behind the playable edges. Their placement follows the final terrain after the wells, wings and slopes have been cut. Walk under a gabled balcony to reveal the interior. The roofline and posts stay in place. Enter still opens a separate playable house at a marked door. Dark arches and gables are scenery.
 
 Run `node tests/structure.cjs` to check the support plan for stationary decks, moving rails and regional structures. Use the route and contour tests above for collision and traversal.
+
+## R9F · Behind Closed Doors
+
+[See the mill, the bellfounder and the forest](r9f-doors.jpg). These replace the proximity cutaways described in R9E. A passing character no longer changes a wall or landmark. Stand by the double doors and press Enter or tap the door. A single door still marks a shortcut operated with Up.
+
+The 43 new street rooms have a return door, a loft and an owner's note. Climb the far ladder to read the note. The first visit to each loft earns three gold. The existing three-way houses still connect different parts of the level.
+
+Run `node tests/doors.cjs` to enter each new room, walk to the ladder, climb to the note, return to the street and repeat. Run `node tests/reforged.cjs` for the older multi-exit houses. These tests start Alice at each entrance.
+
+The renderer selects regional walls from the original façade sheet and two new sheets. Root and soil materials use their own sheet. Neighbouring trunks on a row avoid the previous three bark choices. The renderer samples soil in world coordinates so a slope follows the same roots as the adjacent bank.

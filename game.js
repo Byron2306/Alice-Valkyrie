@@ -2035,15 +2035,19 @@
       return;
     }
     if (inside) {
-      if (y < 90 || state === "pause") tap.add("ok");
+      if (
+        y < 90 ||
+        state === "pause" ||
+        tappedDoor(inside.gates.find(closeTo), x, y)
+      )
+        tap.add("ok");
       return;
     }
     if (
       state === "play" &&
       entryAt() >= 0 &&
-      y >= 43 &&
-      y < 70 &&
-      abs(x - 240) < 140
+      ((y >= 43 && y < 70 && abs(x - 240) < 140) ||
+        tappedDoor(entrances()[entryAt()], x, y))
     ) {
       tap.add("ok");
       return;
@@ -8421,13 +8425,357 @@
       }
     }
   }
+  // Street doors sit on surveyed, stationary landings. The fourth field is
+  // the object in the loft, followed by the owner's handwritten message.
+  const streetDoors = [
+    [
+      [
+        27.5,
+        8,
+        "Bellfounder's Loft",
+        6,
+        "The horn shakes dust from the bell. I hear a second note below the well.",
+      ],
+      [
+        2.5,
+        10,
+        "Seedkeeper's Hut",
+        3,
+        "Finn planted the last acorn in my kettle. I have had no tea for three years.",
+      ],
+    ],
+    [
+      [
+        8,
+        18,
+        "Sailmaker",
+        14,
+        "Cut two sails from the red cloth. The little one is for the lifeboat.",
+      ],
+      [
+        51.75,
+        15,
+        "Gull Watch",
+        6,
+        "Three ships at sundown. Only two shadows on the water.",
+      ],
+      [
+        53.5,
+        18,
+        "Customs Office",
+        15,
+        "One compass declared. One compass gone missing. Tor owes me an explanation.",
+      ],
+      [
+        95,
+        19,
+        "Net Loft",
+        9,
+        "The nets came up full of ice again. In midsummer.",
+      ],
+      [
+        86.5,
+        19,
+        "Cooper's Yard",
+        9,
+        "Nine barrels floated home. The last one had a name carved inside.",
+      ],
+    ],
+    [
+      [
+        7.25,
+        18,
+        "Charcoal House",
+        10,
+        "Keep the charcoal dry. The furnace breathes backwards when the wings wake.",
+      ],
+      [
+        95,
+        19,
+        "Toolmaker",
+        6,
+        "Someone has filed the royal seal off every hammer.",
+      ],
+      [
+        86.5,
+        19,
+        "Brassworks",
+        4,
+        "The new alloy sings when struck. It sings in Mother's voice.",
+      ],
+    ],
+    [
+      [18.75, 16, "Ice Survey", 11, "The glacier moved uphill last night."],
+      [
+        48,
+        18,
+        "Sled Barn",
+        9,
+        "Leave the harness loose. The dogs smell the King long before we do.",
+      ],
+      [
+        56,
+        18,
+        "Lantern House",
+        5,
+        "We keep one lamp burning for every patrol still out there.",
+      ],
+      [
+        62,
+        18,
+        "Winter Stores",
+        15,
+        "No more bread for the palace until the village has eaten.",
+      ],
+      [
+        95,
+        19,
+        "Crown Archive",
+        13,
+        "The first oath was sworn to the valley. The crown came later.",
+      ],
+      [
+        86.5,
+        19,
+        "Snow Warden",
+        7,
+        "Two sets of tracks lead into the ossuary. One leads out.",
+      ],
+    ],
+    [
+      [
+        13,
+        9,
+        "Wheelwright",
+        0,
+        "A broken tooth from the old wheel. Count the rings. This mill is older than the village.",
+      ],
+      [
+        18.5,
+        9,
+        "Flour Store",
+        9,
+        "The children left flour on the sill. Tiny footprints lead straight up the wall.",
+      ],
+      [
+        25,
+        9,
+        "Honey Kitchen",
+        2,
+        "Warm the honey slowly. The bees can taste impatience.",
+      ],
+      [
+        35.75,
+        9,
+        "Weir Keeper",
+        1,
+        "When the gate lifted, the river gave us back a little wooden horse.",
+      ],
+    ],
+    [
+      [
+        11.5,
+        81,
+        "Sap Pharmacy",
+        3,
+        "One drop for a cough. Two drops and you will dream the oak's dreams.",
+      ],
+      [
+        17.5,
+        81,
+        "Comb Loft",
+        2,
+        "The queen moved the nursery up a branch. A storm is coming.",
+      ],
+    ],
+    [
+      [
+        19.25,
+        9,
+        "Moth House",
+        5,
+        "They gather on the glass when the moon is new.",
+      ],
+      [
+        23.5,
+        9,
+        "Antler Carver",
+        7,
+        "Every spring the stag leaves a crown. We carve it into cradles.",
+      ],
+      [
+        27.75,
+        9,
+        "Night Garden",
+        3,
+        "The roses turn towards the tunnels after dusk.",
+      ],
+    ],
+    [
+      [
+        15.5,
+        9,
+        "Rail Office",
+        15,
+        "The last cart rolled in empty. Its brake was hot enough to boil water.",
+      ],
+      [
+        21.75,
+        9,
+        "Lamp Repair",
+        4,
+        "If your flame burns blue, drop the pick and run.",
+      ],
+    ],
+    [
+      [
+        18,
+        89,
+        "Kiln Lodge",
+        10,
+        "The last firing left a handprint inside the clay.",
+      ],
+      [
+        23.25,
+        89,
+        "Glassblower",
+        5,
+        "I trapped a coal in this glass. It has burned for seven winters.",
+      ],
+      [
+        28,
+        89,
+        "Choir Loft",
+        13,
+        "The choir fell silent. The pipes kept singing.",
+      ],
+      [
+        35.25,
+        89,
+        "Ash Collector",
+        2,
+        "The orchard above us needs the ash. Save every handful.",
+      ],
+    ],
+    [
+      [
+        3.5,
+        9,
+        "Clockmaker",
+        6,
+        "The tower lost a minute when the heart started beating.",
+      ],
+      [
+        14.5,
+        9,
+        "Gear Registry",
+        15,
+        "Someone ordered a gear with thirteen teeth. There is no such size on the plans.",
+      ],
+    ],
+    [],
+    [],
+    [],
+    [
+      [
+        14,
+        9,
+        "Hearth Kitchen",
+        2,
+        "Set another place. The snow is still soft on the doorstep.",
+      ],
+      [
+        18.25,
+        9,
+        "Weaving Room",
+        14,
+        "We sew the names into the hems so the children can find their families.",
+      ],
+      [
+        23.75,
+        9,
+        "Shield Hall",
+        7,
+        "Your mother hung her shield here. Nobody has dared to move it.",
+      ],
+      [
+        28.5,
+        9,
+        "Ember Post",
+        9,
+        "Deliver this coal to the next cold hearth. Pass it on.",
+      ],
+    ],
+    [
+      [
+        17,
+        91,
+        "Star Survey",
+        6,
+        "The constellations are steady. It is the road that moves.",
+      ],
+      [
+        27,
+        91,
+        "Cloud Harbour",
+        11,
+        "A shard of frozen cloud. Hold it to your ear to hear the bells below.",
+      ],
+    ],
+    [
+      [
+        14.25,
+        9,
+        "Ink Kitchen",
+        2,
+        "We mix the ink with rain from the first storm of spring.",
+      ],
+      [
+        21.25,
+        9,
+        "Oath Library",
+        15,
+        "Look beneath the gold leaf. The scribes wrote a second promise.",
+      ],
+      [
+        26.5,
+        9,
+        "Mirror Studio",
+        5,
+        "I polish the glass until it remembers a face.",
+      ],
+      [
+        32.75,
+        9,
+        "Last Scribe",
+        13,
+        "I left the last line empty for you, Alice.",
+      ],
+    ],
+  ];
+  const entrances = () => crypt.entries;
+  const tappedDoor = (a, x, y) =>
+    a && abs(x + cam.x - a.x) < 24 && abs(y + cam.y - a.y + 21) < 27;
   const closeTo = (a) => abs(a.x - p.x) < 33 && abs(a.y - p.y) < 36;
   const entryAt = () =>
-    !chamber && !ride && !inside && wards ? wards.findIndex(closeTo) : -1;
+    !chamber && !ride && !inside && crypt?.entries
+      ? entrances().findIndex(
+          (a) => abs(a.x - p.x) < 21 && abs(a.y - p.y) < (seaLevel() ? 33 : 13),
+        )
+      : -1;
   const exitNames = ["Front street", "Side street", "Back lane"];
   function visitHouse(n) {
     const id = chapterIndex(),
-      plan = houses[id][3];
+      room = entrances()[n],
+      privateRoom = n >= wards.length,
+      index = room.layout || 0;
+    const plan = privateRoom
+      ? [
+          [4 + (index % 3), 2 + (index % 2), 4 + (index % 3)],
+          [11 + (index % 3), 4 + (index % 3), 4],
+          [17 + (index % 3), 2 + ((index * 3) % 5), 4 + (index % 4)],
+        ]
+      : houses[id][3];
     const old = {
       p,
       land,
@@ -8449,7 +8797,19 @@
       point(2, 11),
       ...[plan[0], plan.at(-1)].map(([x, h, w]) => point(x + w / 2, 11 - h)),
     ];
-    inside = { old, gates, id, origin: n, read: false };
+    if (privateRoom) gates.length = 1;
+    inside = {
+      old,
+      gates,
+      id,
+      origin: n,
+      read: false,
+      room: privateRoom ? room : null,
+    };
+    if (privateRoom) {
+      const [x, h, w] = plan.at(-1);
+      inside.display = point(x + w / 2, 11 - h);
+    }
     worldW = (Math.max(...plan.map(([x, h, w]) => x + w)) + 2) * T;
     worldH = 12 * T;
     land = [{ x: 0, y: 11 * T, w: worldW, h: T, solid: true }];
@@ -8470,7 +8830,7 @@
     }
     p = {
       ...old.p,
-      ...gates[n],
+      ...gates[privateRoom ? 0 : n],
       v: 0,
       u: 0,
       ground: null,
@@ -8489,7 +8849,7 @@
     playCheckpointSFX();
   }
   function leaveHouse(n) {
-    const a = wards[n];
+    const a = entrances()[inside.room ? inside.origin : n];
     ({
       p,
       land,
@@ -8535,6 +8895,16 @@
     shots.length = fx.length = 0;
     cam.x += (clamp(p.x - 240, westEdge(), worldW - W) - cam.x) * dt * 9;
     cam.y += (clamp(p.y - 170, 0, worldH - H) - cam.y) * dt * 8;
+    if (inside.room) {
+      const { room, display } = inside;
+      inside.read = abs(p.x - display.x) < 32 && abs(p.y - display.y) < 10;
+      if (inside.read && !D.chests.includes(room.key)) {
+        D.chests.push(room.key);
+        earn(4, 3);
+        playCollectSFX();
+      }
+      return;
+    }
     if (abs(p.x - worldW * 0.5) < 34 && p.y > 10 * T) {
       inside.read = true;
       if (!D.keepsakes.includes(inside.id)) {
@@ -8556,22 +8926,64 @@
     text(label, x, y - 51, 11, cyan);
   }
   function houseView() {
-    const { id, gates, read } = inside;
+    const { id, gates, read, room, display } = inside;
     const [name, , , , note, after] = houses[id];
     const w = quarters.width / 4,
       h = quarters.height / 4;
-    g.drawImage(
-      quarters,
-      (id % 4) * w + 4,
-      Math.floor(id / 4) * h + 4,
-      w - 8,
-      h - 8,
-      -cam.x * 0.18,
-      -cam.y * 0.3,
-      W + (worldW - W) * 0.18,
-      H + 24,
-    );
-    rect(0, 0, W, H, "#120d2340");
+    if (room) {
+      const variant = room.layout;
+      facing(
+        facades,
+        id,
+        -round(cam.x * 0.3),
+        0,
+        W + round((worldW - W) * 0.3),
+        H,
+        136,
+        variant,
+      );
+      // One feature wall per room. Flank it with storage or a workbench.
+      const shift = round(cam.x * 0.3),
+        span = 245 + (variant % 4) * 23;
+      const x = 60 + (variant % 6) * 26 - shift,
+        top = 33 + (variant % 4) * 8;
+      g.drawImage(
+        quarters,
+        (id % 4) * w + 5,
+        Math.floor(id / 4) * h + 5,
+        w - 10,
+        h - 10,
+        x,
+        top,
+        span,
+        194 - top,
+      );
+      for (const u of [x - 8, x + span - 5]) pier(u, 0, 13, H, 1);
+      pier(x - 8, top - 6, span + 16, 9, 1);
+      pier(x - 8, 190, span + 16, 9, 1);
+      for (const u of [x - 60, x + span + 61]) {
+        fixture(
+          [15, 9, 2, 3, 14, 13, 6, 7][(variant + (u < x ? 2 : 5)) % 8],
+          u,
+          192,
+          68,
+          68,
+        );
+        pier(u - 43, 192, 86, 9, 1);
+      }
+    } else
+      g.drawImage(
+        quarters,
+        (id % 4) * w + 4,
+        Math.floor(id / 4) * h + 4,
+        w - 8,
+        h - 8,
+        -cam.x * 0.18,
+        -cam.y * 0.3,
+        W + (worldW - W) * 0.18,
+        H + 24,
+      );
+    rect(0, 0, W, H, "#100b1326");
     g.save();
     g.translate(-round(cam.x), -round(cam.y));
     for (const l of land)
@@ -8611,9 +9023,15 @@
       terrain(l);
     }
     gates.forEach((a, i) => portal(a, ["I", "II", "III"][i]));
-    sprite(village, id % 2 ? 8 : 9, worldW / 2 - 39, 11 * T, 44);
-    woodwork(worldW / 2 - 16, 11 * T - 17, 32, 17);
-    text("✦", worldW / 2, 11 * T - 23 + Math.sin(time * 4) * 2, 16, gold);
+    if (room) {
+      fixture(room.object, display.x, display.y, 44, 43);
+      sprite(village, 8 + (room.layout % 2), 5 * T, 11 * T, 44);
+      fixture([9, 15, 3, 10][room.layout % 4], worldW - 54, 11 * T, 67, 60);
+    } else {
+      sprite(village, id % 2 ? 8 : 9, worldW / 2 - 39, 11 * T, 44);
+      woodwork(worldW / 2 - 16, 11 * T - 17, 32, 17);
+      text("✦", worldW / 2, 11 * T - 23 + Math.sin(time * 4) * 2, 16, gold);
+    }
     sprite(
       hero,
       p.rope
@@ -8632,7 +9050,7 @@
     const n = gates.findIndex(closeTo);
     panel(74, 4, 332, 22);
     text(
-      name +
+      (room?.name || name) +
         "  •  " +
         (n < 0 ? "↑ ↓ climb   Esc return" : "Enter / tap • " + exitNames[n]),
       240,
@@ -8640,6 +9058,22 @@
       10,
       gold,
     );
+    if (room) {
+      if (read) {
+        panel(56, 36, 368, 58);
+        printLines(room.note, 69, 54, 340, 10);
+      } else if (n < 0)
+        text(
+          D.chests.includes(room.key)
+            ? "Revisit the loft"
+            : "Climb to the loft  +3 gold",
+          240,
+          39,
+          10,
+          gold,
+        );
+      return;
+    }
     if (read) {
       panel(49, 42, 382, 86);
       text(
@@ -9026,7 +9460,7 @@
 
   // Structure is attached to world coordinates. Recessed faces are scenery:
   // only the bright lips in land are walkable. Plan once, after all cuts.
-  let facades;
+  let facades, joinery, masonry, barkArt;
   function planStructure(id) {
     const wet = seaLevel(),
       green = [0, 4, 5, 6].includes(id);
@@ -9087,7 +9521,7 @@
           mid = round((a + b) / 2);
         const end = [a + 4, mid, b - 4].map((u) => round(foundation(u, y)));
         if (Math.max(...end) <= y + 2) continue;
-        const seed = abs(round(a * 3 + y * 7));
+        const seed = grain(a + id * 43, y);
         if (type === "house" || type === "hall") {
           // A room ends at its deck even over a shaft. The cellar opens into an arcade.
           let deck = Math.min(...end, y + 6 * T);
@@ -9151,37 +9585,206 @@
         (!wet && l.y < crypt.top - 4 * T && l.w >= 3 * T && !l.catwalk);
       add(l.x, l.y + 4, l.w, street ? "house" : green ? "branch" : "gallery");
     }
+    // Assign different wall panels along the same street.
+    let prev = -1;
+    for (const f of frames
+      .filter((f) => f.type === "house")
+      .sort((a, b) => a.a - b.a)) {
+      if (f.seed % 5 === prev) f.seed++;
+      prev = f.seed % 5;
+    }
+    const lastBark = new Map();
+    for (const f of frames
+      .filter((f) => f.type === "root" || f.type === "branch")
+      .sort((a, b) => a.a - b.a)) {
+      const key = f.type + round(f.y / 48);
+      const recent = lastBark.get(key) || [];
+      const choices = f.type === "root" ? 8 : 4;
+      while (recent.includes(f.seed % choices)) f.seed++;
+      lastBark.set(key, [f.seed % choices, ...recent.slice(0, 2)]);
+    }
     return { frames, rails };
   }
 
-  // Crop the shaded structural texture in world space, so the pattern stays
-  // registered through adjacent columns and while the camera scrolls.
-  function facing(img, id, x, y, w, h, unit = 112) {
-    const sw = img.width / 4,
-      sh = img.height / 4;
-    const sx = (id % 4) * sw + 6,
-      sy = Math.floor(id / 4) * sh + 6;
-    const cols = Math.max(1, round(w / unit)),
+  // Integer mixing avoids the repeating motifs produced by tile-aligned
+  // coordinates modulo a small number. Shared world samples survive camera pans.
+  function grain(x, y) {
+    let v = Math.imul(round(x), 0x45d9f3b) ^ Math.imul(round(y), 0x27d4eb2d);
+    v = Math.imul(v ^ (v >>> 16), 0x7feb352d);
+    return (v ^ (v >>> 15)) >>> 0;
+  }
+  // Select the district's material family and keep its original signature
+  // panel as a fifth choice. Adjacent structures cycle through the family.
+  const finishRows = [0, 1, 7, 4, 0, 0, 2, 3, 7, 7, 5, 5, 5, 2, 4, 6];
+  function facing(img, id, x, y, w, h, unit = 112, seed = grain(x, y)) {
+    const family = finishRows[id],
+      cols = Math.max(1, round(w / unit)),
       step = w / cols;
-    for (let j = 0; j < cols; j++)
-      for (
-        let k = Math.max(0, Math.floor((cam.y - y - 4) / unit));
-        k * unit < h && y + k * unit < cam.y + H + 6;
-        k++
-      ) {
-        const len = Math.min(unit, h - k * unit);
-        g.drawImage(
-          img,
-          sx,
-          sy,
-          sw - 12,
-          ((sh - 12) * len) / unit,
+    const first = Math.max(0, Math.floor((cam.y - y - 4) / unit));
+    for (let j = 0; j < cols; j++) {
+      for (let k = first; k * unit < h && y + k * unit < cam.y + H + 6; k++) {
+        const len = Math.min(unit, h - k * unit),
+          v = (seed + j + 3 * k) % 5;
+        const sheet = v === 4 ? img : family < 4 ? joinery : masonry;
+        const tile = v === 4 ? id : (family % 4) * 4 + v;
+        panelSample(
+          sheet,
+          tile,
           round(x + j * step),
           y + k * unit,
           Math.ceil(step),
           len,
+          0,
+          len / unit,
         );
       }
+    }
+  }
+  function panelSample(
+    sheet,
+    tile,
+    x,
+    y,
+    w,
+    h,
+    u = 0,
+    v = 1,
+    width = 1,
+    start = 0,
+  ) {
+    const sw = sheet.width / 4,
+      sh = sheet.height / 4,
+      pad = 8;
+    g.drawImage(
+      sheet,
+      (tile % 4) * sw + pad + u * (sw - 2 * pad),
+      Math.floor(tile / 4) * sh + pad + start * (sh - 2 * pad),
+      width * (sw - 2 * pad),
+      v * (sh - 2 * pad),
+      x,
+      y,
+      w,
+      h,
+    );
+  }
+  // Tall trunks have bark, a separate flare at ground level and individual
+  // changes of direction. Alternate the growth direction at a joint so that
+  // long shafts do not show a horizontal tile boundary.
+  function bark(f) {
+    const { a, b, y, end, seed, type } = f,
+      foot = end[1] + 2,
+      top = y - 2;
+    const w = b - a,
+      h = foot - top;
+    const count = Math.max(1, round(h / (144 + (seed % 81))));
+    const tile = type === "branch" ? 8 + (seed % 4) : seed % 8;
+    for (
+      let k = Math.max(0, Math.floor(((cam.y - top - 4) * count) / h));
+      k < count;
+      k++
+    ) {
+      const yy = round(top + (k * h) / count),
+        len = round(top + ((k + 1) * h) / count) - yy;
+      if (yy > cam.y + H + 5) break;
+      g.save();
+      g.translate(a, k % 2 ? yy + len : yy);
+      if (k % 2) g.scale(1, -1);
+      panelSample(barkArt, tile, 0, 0, w, len);
+      g.restore();
+    }
+    if (h > 78 && foot > cam.y && foot < cam.y + H + 80) {
+      const len = Math.min(70, h * 0.34);
+      g.save();
+      g.beginPath();
+      g.moveTo(a, foot - len);
+      g.lineTo(a + w * 0.28, foot - len * 0.56);
+      g.lineTo(a + w * 0.67, foot - len * 0.84);
+      g.lineTo(b, foot - len * 0.4);
+      g.lineTo(b, foot);
+      g.lineTo(a, foot);
+      g.closePath();
+      g.clip();
+      panelSample(
+        barkArt,
+        8 + ((seed >>> 6) % 4),
+        a,
+        foot - len,
+        w,
+        len,
+        0,
+        0.63,
+      );
+      g.restore();
+    }
+  }
+  // Earth shares a world-space grid, including across the narrow slices
+  // that make up a slope. Only the grass lip follows the local height.
+  // Cache a small set of irregular, overlapping soil edges. An edge always
+  // belongs to the tile on the right, including on camera and slope boundaries.
+  const soilTiles = new Map();
+  function soil(tile) {
+    if (soilTiles.has(tile)) return soilTiles.get(tile);
+    const c = document.createElement("canvas");
+    c.width = 168;
+    c.height = 136;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.beginPath();
+    ctx.moveTo(0, 136);
+    for (let y = 136; y >= 0; y -= 4)
+      ctx.lineTo(10 + 7 * Math.sin(y * 0.09 + tile) + (grain(y, tile) % 7), y);
+    for (let x = 0; x <= 168; x += 4)
+      ctx.lineTo(x, 10 + 6 * Math.cos(x * 0.13 + tile) + (grain(tile, x) % 7));
+    ctx.lineTo(168, 136);
+    ctx.closePath();
+    ctx.clip();
+    const w = barkArt.width / 4,
+      h = barkArt.height / 4;
+    ctx.drawImage(
+      barkArt,
+      (tile % 4) * w + 8,
+      Math.floor(tile / 4) * h + 8,
+      w - 16,
+      h - 16,
+      0,
+      0,
+      168,
+      136,
+    );
+    soilTiles.set(tile, c);
+    return c;
+  }
+  function earth(l) {
+    const { x, y, w, h } = l;
+    const width = 144,
+      height = 112;
+    for (
+      let j = Math.floor(Math.max(y, cam.y - 4) / height);
+      j * height < y + h + 24 && j * height < cam.y + H + 29;
+      j++
+    )
+      for (
+        let i = Math.floor(Math.max(x, cam.x - 4) / width);
+        i * width < x + w + 24 && i * width < cam.x + W + 29;
+        i++
+      ) {
+        const family = grain(Math.floor(i / 4), j);
+        const tile = 8 + ((i * 3 + j * 5 + (family % 4) + 800) & 7);
+        g.drawImage(soil(tile), i * width - 24, j * height - 24);
+      }
+    if (l.buried) return;
+    const sw = strata.width,
+      tw = sw * 0.42;
+    const step = Math.floor((y + h) / 72);
+    for (
+      let i = Math.floor((Math.max(x, cam.x - 4) + step * 71) / tw);
+      i * tw - step * 71 < x + w && i * tw - step * 71 < cam.x + W + 5;
+      i++
+    ) {
+      const a = i * tw - step * 71;
+      g.drawImage(strata, 0, 3, sw, 33, a, y, tw, 13);
+    }
+    rect(x, y + 12, w, 2, "#1c100a62");
   }
   function pier(x, y, w, h, row) {
     if (h <= 0) return;
@@ -9247,7 +9850,7 @@
         g.lineTo(b + 4, y);
         g.closePath();
         g.clip();
-        facing(facades, id, a, top, w, rise, w);
+        facing(facades, id, a, top, w, rise, w, f.seed);
         rect(a, top, w, rise, "#10091860");
         g.restore();
         for (const x of [a - 5, b + 5]) {
@@ -9256,17 +9859,9 @@
         }
         pier(peak - 3, top - 5, 6, rise + 6, row);
       }
-      const reach = Math.max(0, a - p.x, p.x - b, p.y - base - 8, y + 14 - p.y);
-      const cut = clamp(1 - reach / 30, 0, 1);
       const unit = h / Math.max(1, round(h / 115));
-      if (cut) facing(quarters, id, a, y, w, h, unit);
-      if (cut < 1) {
-        g.save();
-        g.globalAlpha = 1 - cut;
-        facing(facades, id, a, y, w, h, unit);
-        g.restore();
-      }
-      rect(a, y, w, h, cut > 0.5 ? "#080b165f" : "#140b1361");
+      facing(facades, id, a, y, w, h, unit, f.seed);
+      rect(a, y, w, h, "#130b1324");
       rect(a, y, w, 10, "#0d0817a1");
       for (let u = y + unit; u < base - 8; u += unit) pier(a, u - 4, w, 8, row);
       pier(a, base - 8, w, 10, row);
@@ -9305,34 +9900,74 @@
         pier(b - 8, y, 8, end[2] - y, row);
         return;
       }
-      const h = foot - y;
+      const h = foot - y,
+        form = reef ? 0 : (seed >>> 8) % 5;
+      const flare = Math.min(w * 0.49, r * (1.6 + (seed % 5) * 0.3));
+      const lean = (seed & 1 ? 1 : -1) * w * 0.14,
+        waist = h * (0.29 + ((seed >>> 4) % 20) / 70);
       path.moveTo(a, y - 2);
-      path.bezierCurveTo(
-        a,
-        y + h * 0.22,
-        cx - r,
-        y + h * 0.16,
-        cx - r,
-        y + h * 0.45,
-      );
-      path.quadraticCurveTo(
-        cx - r * 1.5,
-        y + h * 0.92,
-        Math.max(a, m - 2 * r),
-        foot + 2,
-      );
-      path.lineTo(Math.min(b, m + r * 2), foot + 2);
-      path.bezierCurveTo(
-        cx + r,
-        foot - h * 0.22,
-        cx + r,
-        y + h * 0.44,
-        cx + r,
-        y + h * 0.38,
-      );
-      path.quadraticCurveTo(cx + r, y + h * 0.23, b, y + 5);
+      if (form === 1 || form === 3) {
+        path.lineTo(a + w * 0.05, y + h * 0.22);
+        path.quadraticCurveTo(cx + r * 0.7, y + waist, cx - r, y + h * 0.74);
+      } else {
+        path.bezierCurveTo(
+          a,
+          y + h * 0.19,
+          cx - r + lean,
+          y + h * 0.1,
+          cx - r,
+          y + waist,
+        );
+        path.quadraticCurveTo(
+          cx - r - lean,
+          y + h * 0.63,
+          m - flare * 0.52,
+          foot - h * 0.14,
+        );
+      }
+      path.lineTo(m - flare, foot);
+      path.lineTo(m + flare, foot);
+      if (form === 2 || form === 4) {
+        path.quadraticCurveTo(
+          cx - r * 0.7,
+          y + waist,
+          b - w * 0.03,
+          y + h * 0.19,
+        );
+      } else {
+        path.bezierCurveTo(
+          cx + r + lean,
+          foot - h * 0.28,
+          cx + r,
+          y + h * 0.45,
+          cx + r,
+          y + h * 0.35,
+        );
+        path.quadraticCurveTo(cx + r, y + h * 0.15, b, y + 4);
+      }
       path.lineTo(b, y - 2);
       path.closePath();
+      // Split a mature tree into two boughs around a window onto the forest.
+      if (form === 0 && root && w > 100 && h > 86) {
+        path.moveTo(cx, y + h * 0.45);
+        path.bezierCurveTo(
+          cx + w * 0.21,
+          y + h * 0.19,
+          cx + w * 0.14,
+          y + 4,
+          cx,
+          y + 8,
+        );
+        path.bezierCurveTo(
+          cx - w * 0.22,
+          y + 6,
+          cx - w * 0.09,
+          y + h * 0.23,
+          cx,
+          y + h * 0.45,
+        );
+        path.closePath();
+      }
     } else {
       const leg = Math.min(w * 0.46, slim ? 9 : 16 + (seed % 13));
       const rise = Math.min(w * 0.49, (bottom - y) * 0.6);
@@ -9348,23 +9983,8 @@
     }
     g.save();
     g.clip(path);
-    if (root) {
-      const sy = strata.height / 6;
-      for (let yy = y - 2; yy < bottom + 2; yy += 84) {
-        if (yy + 84 < cam.y || yy > cam.y + H) continue;
-        g.drawImage(
-          strata,
-          seed % 600,
-          sy * 0.29,
-          w * 2,
-          sy * 0.66,
-          a,
-          yy,
-          w,
-          84,
-        );
-      }
-    } else facing(facades, id, a, y - 2, w, bottom - y + 5, 110);
+    if (root) bark(f);
+    else facing(facades, id, a, y - 2, w, bottom - y + 5, 110, seed);
     rect(
       a,
       y - 2,
@@ -9378,7 +9998,7 @@
     g.stroke(path);
     g.restore();
     if (root || reef) {
-      if (end[1] - y > 44)
+      if (end[1] - y > 44 && (reef ? seed % 3 === 0 : seed % 11 === 0))
         fixture(
           reef ? 12 : 8,
           m,
@@ -9465,9 +10085,10 @@
           x <= f.b + 12 &&
           abs(f.bottom - y) < 15,
       );
-      g.globalAlpha = porch
-        ? 0.86 * clamp((abs(p.x - x) - 30) / 64, 0, 1)
-        : 0.93;
+      if (porch) {
+        g.restore();
+        continue;
+      }
       const w = landmarks.width / 4;
       g.drawImage(
         landmarks,
@@ -9528,27 +10149,30 @@
     g.rect(x, y, w, h);
     g.clip();
     rect(x, y, w, h, ink);
-    const start = Math.floor(Math.max(x, cam.x - 4) / tw) * tw;
-    for (let a = start; a < x + w && a < cam.x + W + 5; a += tw) {
-      for (
-        let b = y + Math.max(0, Math.floor((cam.y - y - 2) / 48)) * 48;
-        b < y + h;
-        b += 48
-      ) {
-        if (b > cam.y + H) break;
-        const crown = b === y && !l.buried;
-        const sh = crown ? height - 7 : height * 0.65;
-        g.drawImage(
-          strata,
-          0,
-          crown ? sy : sy + height * 0.28,
-          sw,
-          sh,
-          a,
-          b,
-          tw,
-          l.one ? 18 : 48,
-        );
+    if (row === 0 && !l.one) earth(l);
+    else {
+      const start = Math.floor(Math.max(x, cam.x - 4) / tw) * tw;
+      for (let a = start; a < x + w && a < cam.x + W + 5; a += tw) {
+        for (
+          let b = y + Math.max(0, Math.floor((cam.y - y - 2) / 48)) * 48;
+          b < y + h;
+          b += 48
+        ) {
+          if (b > cam.y + H) break;
+          const crown = b === y && !l.buried;
+          const sh = crown ? height - 7 : height * 0.65;
+          g.drawImage(
+            strata,
+            0,
+            crown ? sy : sy + height * 0.28,
+            sw,
+            sh,
+            a,
+            b,
+            tw,
+            l.one ? 18 : 48,
+          );
+        }
       }
     }
     if (!l.buried)
@@ -10966,6 +11590,17 @@
     expand(id);
     sculpt(id);
     crypt.structure = planStructure(id);
+    crypt.entries = [
+      ...wards,
+      ...streetDoors[id].map(([x, y, name, object, note], i) => ({
+        ...point(x, y),
+        name,
+        object,
+        note,
+        key: "loft-" + id + "-" + i,
+        layout: i + id * 5,
+      })),
+    ];
     for (const l of land) {
       if (!l.solid || l.slope) continue;
       l.buried =
@@ -13089,7 +13724,8 @@
       rect(a.x * scale - 2, a.y * scale - 6, 4, 6, "#dc85ff");
     for (let a of beacons)
       rect(a.x * scale, a.y * scale - 6, 3, 6, a.lit ? cyan : "#ff504c");
-    for (const a of wards) text("⌂", a.x * scale, a.y * scale - 2, 12, cyan);
+    for (const a of entrances())
+      text("⌂", a.x * scale, a.y * scale - 2, 12, cyan);
     for (const a of loot)
       if (a.note && !a.got) sprite(spoils, 2, a.x * scale, a.y * scale + 2, 11);
     const lost = castaway();
@@ -13888,10 +14524,6 @@
             1,
           );
         }
-    if (!chamber)
-      for (const a of wards)
-        if (!doors.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
-          portal(a, "⌂");
     for (let r of ropes) {
       if (
         r.x < cam.x - 8 ||
@@ -13965,9 +14597,16 @@
     }
     for (let a of doors) {
       doorway(a.x, a.y, 0, 44);
-      if (!chamber && wards.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
-        text("⌂", a.x, a.y - 48, 12, cyan);
     }
+    if (!chamber)
+      for (const a of entrances()) {
+        if (
+          abs(a.x - cam.x - W / 2) < W / 2 + 38 &&
+          a.y >= cam.y &&
+          a.y < cam.y + H + 60
+        )
+          doorway(a.x, a.y, 1, 52);
+      }
     for (let flag of beacons) {
       rect(flag.x - 1, flag.y - 51, 3, 51, ink);
       rect(flag.x, flag.y - 50, 1, 50, gold);
@@ -14275,7 +14914,14 @@
     }
     if (entryAt() >= 0) {
       panel(116, 48, 224, 20);
-      text("Enter / tap • " + houses[chapterIndex()][0], 228, 62, 10, gold);
+      text(
+        "Enter / tap • " +
+          (entrances()[entryAt()].name || houses[chapterIndex()][0]),
+        228,
+        62,
+        10,
+        gold,
+      );
     }
     let hint = signs.find((a) => abs(p.x - a.x) < 46 && abs(p.y - a.y) < 36)?.s;
     if (
@@ -14735,6 +15381,9 @@
       "art/works.webp",
       "art/thresholds.webp",
       "art/facades.webp",
+      "art/joinery.webp",
+      "art/masonry.webp",
+      "art/roots.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -14793,6 +15442,9 @@
         works,
         thresholds,
         facades,
+        joinery,
+        masonry,
+        barkArt,
       ] = images;
       requestAnimationFrame(loop);
     })
