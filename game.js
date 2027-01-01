@@ -9009,18 +9009,18 @@
     }
     for (const l of land) {
       if (l.one)
-        for (let x of [l.x + 4, l.x + l.w - 5]) {
+        for (let x of [l.x + 12, l.x + l.w - 12]) {
           poly(
             "#412437",
             x,
             l.y + 10,
-            x + (x < l.x + 9 ? 23 : -23),
+            x + (x < l.x + l.w / 2 ? 23 : -23),
             l.y + 10,
             x,
             l.y + 34,
           );
         }
-      terrain(l);
+      platform(l);
     }
     gates.forEach((a, i) => portal(a, ["I", "II", "III"][i]));
     if (room) {
@@ -9879,6 +9879,11 @@
     }
   }
   function bearing(f, id, row) {
+    // Set the braces back from the lip to leave daylight under the ends.
+    if (f.type === "gallery" || f.type === "branch") {
+      const inset = Math.min(10, Math.floor((f.b - f.a) * 0.21));
+      f = { ...f, a: f.a + inset, b: f.b - inset };
+    }
     const { a, b, y, end, bottom, seed, type } = f,
       w = b - a,
       m = round((a + b) / 2);
@@ -14154,20 +14159,220 @@
       "#728dc8",
     ],
   ];
+  // Keep the walkable crest aligned with surface(). Only exposed ends turn
+  // under the lip. A thin deck meeting a bank covers just the upper seam.
+  const rimCache = new WeakMap();
+  function rimJoins(l) {
+    if (l.dx || l.dy || l.lift || l.src) return [0, 0];
+    const cached = rimCache.get(l);
+    if (cached) return cached;
+    const joins = [-1, 1].map((d) => {
+      const x = l.x + (d > 0 ? l.w : 0),
+        top = surface(l, x),
+        depth = l.y + l.h - top;
+      let covered = 0;
+      for (const b of land) {
+        if (b === l || b.dx || b.dy || b.lift || b.src) continue;
+        const sample = x + d * 0.1;
+        if (sample < b.x || sample > b.x + b.w || surface(b, x) > top + 0.6)
+          continue;
+        covered = Math.max(covered, b.y + b.h - top);
+      }
+      return Math.min(depth, covered);
+    });
+    rimCache.set(l, joins);
+    return joins;
+  }
+  function rimShape(l, side, covered, row) {
+    const x = l.x + (side > 0 ? l.w : 0),
+      y = surface(l, x);
+    const h = l.y + l.h - y,
+      depth = h - covered;
+    if (depth < 1 || l.w < 2) return null;
+    const seed = grain((l.x0 ?? l.x) + side * l.w, l.y0 ?? l.y);
+    const w = Math.min(
+      l.w * 0.36,
+      depth * 0.92,
+      (l.one ? 10 : 18) + (seed % 6),
+    );
+    const t = y + covered,
+      lip = covered ? 0 : Math.min(4, depth * 0.32);
+    // First point lies on the actual contact line. The staggered return
+    // under the lip varies with material and the available wall depth.
+    const profile =
+      row === 1 || row === 5
+        ? [
+            [0, 0],
+            [-lip, 0.21],
+            [0, 0.44],
+            [w * 0.36, 0.58],
+            [w * 0.49, 0.82],
+            [w, 1],
+          ]
+        : row === 2
+          ? [
+              [0, 0],
+              [-lip, 0.16],
+              [w * 0.26, 0.53],
+              [w * 0.19, 0.76],
+              [w, 1],
+            ]
+          : [
+              [0, 0],
+              [-lip, 0.14],
+              [-lip * 0.65, 0.3],
+              [w * 0.25, 0.45],
+              [w * 0.17, 0.62],
+              [w * 0.55, 0.82],
+              [w, 1],
+            ];
+    const points = [[x, y]];
+    if (covered > 0) points.push([x, t]);
+    const turn = Math.min(21, depth);
+    for (const [u, v] of profile.slice(1)) {
+      const drop = depth > turn && v > 0.5 ? depth - (1 - v) * turn : v * turn;
+      points.push([x - side * u, t + drop]);
+    }
+    if (depth > turn + 15) {
+      // Leave most of a tall, collidable wall intact. Chips along the face
+      // need to stay close to the collision line.
+      const first = points.findIndex((p) => p[1] > t + turn * 0.5);
+      const chips = [];
+      for (let v = turn * 0.5; v < depth - turn * 0.5; v += 9) {
+        const n = grain(seed, v);
+        chips.push([x - side * (n % 4), t + v]);
+      }
+      points.splice(first, 0, ...chips);
+    }
+    return { x, y, h, points, side, seed, w, covered };
+  }
+  const trimColors = [
+    "#9cc650",
+    "#e3ac68",
+    "#a9efff",
+    "#d0824c",
+    "#6bd5bd",
+    "#e9cd85",
+  ];
+  function finishRim(r, row) {
+    const { x, y, h, points, side, seed, w, covered } = r;
+    const start = covered ? 1 : 0;
+    g.beginPath();
+    for (const [u, v] of points.slice(start)) g.lineTo(u, v);
+    g.strokeStyle = "#100d17";
+    g.lineWidth = 2;
+    g.lineJoin = "round";
+    g.stroke();
+    const edge = trimColors[row];
+    if (!covered) {
+      const d = side,
+        lip = Math.min(4, h * 0.32),
+        tip = x + d * lip;
+      // Wrap the top colour down around the nose, without extending the
+      // horizontal landing line beyond the end of the collision surface.
+      poly(
+        edge,
+        x - d * Math.min(5, w),
+        y,
+        x,
+        y,
+        tip,
+        y + 2,
+        x,
+        y + 4,
+        x - d * 2,
+        y + 2,
+      );
+      if (row === 0 || row === 4 || row === 2) {
+        const ice = row === 2,
+          shadow = ice ? "#315487" : row === 4 ? "#165052" : "#415b20";
+        for (let j = 0; j < 3; j++) {
+          const a = x + d * (lip - 1 - j * 2.4);
+          const drop = Math.min(h + 4, 4 + ((seed >>> (j * 4)) % 10));
+          poly(shadow, a - 2, y + 3, a + 2, y + 3, a - d * 2, y + drop + 2);
+          poly(
+            j === 1
+              ? edge
+              : ice
+                ? "#67b2db"
+                : row === 4
+                  ? "#43a397"
+                  : "#79972e",
+            a - 1,
+            y + 2,
+            a + 2,
+            y + 2,
+            a - d * 2,
+            y + drop,
+          );
+        }
+      } else {
+        const u = x - d * Math.min(4, w * 0.5);
+        wire(tip, y + 2, u, y + Math.min(6, h * 0.55), "#845132", 2);
+        rect(u - 1, y + 2, 2, 2, edge);
+      }
+    }
+  }
+  function rimMaterial(l) {
+    return l.src
+      ? 2
+      : l.catwalk || l.lift || l.roof || l.vaultBridge
+        ? 1
+        : districts[chapterIndex()][1];
+  }
   function platform(l) {
+    const top = Math.min(l.y, l.y + (l.slope || 0));
+    if (
+      l.x + l.w < cam.x - 10 ||
+      l.x > cam.x + W + 10 ||
+      l.y + l.h < cam.y - 12 ||
+      top > cam.y + H + 8
+    )
+      return;
+    const row = rimMaterial(l);
+    const joins = rimJoins(l);
+    const left = rimShape(l, -1, joins[0], row),
+      right = rimShape(l, 1, joins[1], row);
+    if (!left && !right) return platformFace(l);
+    const bottom = l.y + l.h;
+    g.save();
+    g.beginPath();
+    // Use the original face renderer for slopes. Clip once around the
+    // whole span so its internal three-pixel texture strips never get caps.
+    if (left) for (const [u, v] of left.points) g.lineTo(u, v);
+    else {
+      g.moveTo(l.x, top - 3);
+      g.lineTo(l.x, bottom);
+    }
+    if (right) {
+      for (let i = right.points.length - 1; i >= 0; i--)
+        g.lineTo(...right.points[i]);
+    } else {
+      g.lineTo(l.x + l.w, bottom);
+      g.lineTo(l.x + l.w, top - 3);
+    }
+    g.lineTo(l.x + l.w, top - 3);
+    g.lineTo(l.x, top - 3);
+    g.closePath();
+    g.clip();
+    platformFace(l);
+    g.restore();
+    g.save();
+    if (left) finishRim(left, row);
+    if (right) finishRim(right, row);
+    g.restore();
+  }
+  function platformFace(l) {
     let { x, y, w, h } = l,
       [a, b, c, d, rock, shade, edge] =
         palettes[
           region >= 0 ? region % 3 : stage === 3 ? (y > 32 * T ? 2 : 0) : stage
         ];
+
     if (
-      y + h < cam.y - 10 ||
-      x > cam.x + 490 ||
-      x + w < cam.x - 10 ||
-      y > cam.y + 275
+      inside ||
+      ((l.buried || l.reef || l.extension || l.relief) && !l.slope && !chamber)
     )
-      return;
-    if ((l.buried || l.reef || l.extension || l.relief) && !l.slope && !chamber)
       return terrain(l);
     if (
       !chamber &&
