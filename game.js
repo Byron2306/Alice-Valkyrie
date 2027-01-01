@@ -2034,6 +2034,20 @@
       down.delete(key);
       return;
     }
+    if (inside) {
+      if (y < 90 || state === "pause") tap.add("ok");
+      return;
+    }
+    if (
+      state === "play" &&
+      entryAt() >= 0 &&
+      y >= 43 &&
+      y < 70 &&
+      abs(x - 240) < 140
+    ) {
+      tap.add("ok");
+      return;
+    }
     if (state === "play") {
       const door = passage();
       if (
@@ -2045,6 +2059,7 @@
         return;
       }
     }
+
     if (worldTap(x, y)) return;
     if (campTap(x, y)) return;
     if (eTap(x, y)) return;
@@ -2216,6 +2231,7 @@
     "+1 heart",
   ];
   let heroData = {
+    keepsakes: [],
     rescues: [],
     difficulty: 1,
     bonds: [],
@@ -4834,7 +4850,7 @@
     battle;
   // A level's goal is independent of its optional treasures and bonus stations.
   let questArt, archerArt, spoils, homeland, hallows, kindred;
-  const seaLevel = () => region >= 6 && region < 9;
+  const seaLevel = () => !inside && region >= 6 && region < 9;
   const ancient = [
     ["Find Tor’s compass in the docks", 8],
     ["Stoke the deep bellows", 5],
@@ -7973,6 +7989,968 @@
       ],
     ],
   ];
+  // R9B. Two back exits, then the cross section of each inhabited building.
+  // Upper platforms are [left, height above the floor, length] in tiles.
+  // The first and last platforms lead back into the field.
+  let quarters, inside, wards, walkers;
+  const houses = [
+    [
+      "Belfry",
+      [25, 8],
+      [28, 33],
+      [
+        [2, 3, 5],
+        [7, 5, 6],
+        [13, 8, 5],
+        [18, 5, 4],
+        [22, 3, 6],
+      ],
+      "The clapper is wrapped in a baby blanket. A tag reads, ‘Let the patrol pass before you ring.’",
+      "Tove rings twice. Little feet run home.",
+    ],
+    [
+      "Dry dock",
+      [28, 18],
+      [19, 49],
+      [
+        [8, 3, 6],
+        [14, 6, 6],
+        [19, 3, 7],
+        [25, 5, 5],
+        [30, 7, 4],
+      ],
+      "Someone fitted the lifeboat with a false bottom. Six pairs of small boots lie underneath.",
+      "Rune filed the Royal Seal off the keel.",
+    ],
+    [
+      "Piston works",
+      [23, 19],
+      [24, 49],
+      [
+        [3, 6, 6],
+        [7, 3, 5],
+        [12, 5, 5],
+        [18, 7, 5],
+        [20, 3, 5],
+      ],
+      "A shift card bears the same thumbprint for nine days straight. The last punch is a bloody smear.",
+      "Dag’s crew have cut the whistle cord.",
+    ],
+    [
+      "Snow court",
+      [36, 18],
+      [21, 35],
+      [
+        [14, 7, 8],
+        [9, 5, 5],
+        [5, 3, 4],
+        [21, 4, 5],
+        [27, 3, 6],
+      ],
+      "Two worn hollows flank the throne. The smaller one still holds a wooden crown.",
+      "Idun took the toy back to the nursery.",
+    ],
+    [
+      "Mill bakery",
+      [38, 9],
+      [24, 30],
+      [
+        [4, 3, 6],
+        [10, 5, 5],
+        [15, 3, 6],
+        [21, 6, 5],
+        [26, 8, 6],
+      ],
+      "One loaf in every dozen is hollow. Inside this one, a sluice key and a note in flour. ‘For the cellars.’",
+      "Maja puts a thirteenth loaf in the window.",
+    ],
+    [
+      "Bee keep",
+      [28, 58],
+      [13, 37],
+      [
+        [3, 8, 5],
+        [6, 5, 5],
+        [10, 3, 5],
+        [14, 5, 5],
+        [18, 8, 4],
+        [22, 5, 4],
+      ],
+      "The bees have sealed a royal tax writ in wax. Fresh comb fills the lines where names once were.",
+      "Nils has painted flowers over the levy marks.",
+    ],
+    [
+      "Moon shrine",
+      [38, 16],
+      [31, 51],
+      [
+        [23, 4, 6],
+        [17, 6, 6],
+        [11, 8, 6],
+        [8, 5, 5],
+        [4, 3, 4],
+        [12, 3, 6],
+      ],
+      "A stag has worn the stone smooth below the names of the drowned. A salt lick sits in the offering bowl.",
+      "Una leaves a lantern for the herd.",
+    ],
+    [
+      "Rail shed",
+      [46, 25],
+      [19, 57],
+      [
+        [5, 3, 8],
+        [14, 3, 4],
+        [18, 6, 7],
+        [25, 3, 4],
+        [30, 5, 6],
+      ],
+      "The cart manifest says iron. The straw is still warm. A little hand has drawn the sun on the lid.",
+      "The night shift carries passengers again.",
+    ],
+    [
+      "Kiln chapel",
+      [37, 41],
+      [14, 49],
+      [
+        [4, 6, 4],
+        [8, 3, 5],
+        [13, 6, 5],
+        [16, 3, 6],
+        [23, 6, 5],
+        [27, 8, 4],
+      ],
+      "A sword mould is full of spoons. Every handle bears the stamp of the King’s armoury.",
+      "Hot soup for twelve. Bring your own bowl.",
+    ],
+    [
+      "Watchmaker",
+      [39, 17],
+      [22, 57],
+      [
+        [6, 3, 4],
+        [10, 6, 4],
+        [14, 8, 6],
+        [18, 5, 4],
+        [21, 3, 5],
+        [26, 6, 6],
+        [31, 3, 4],
+      ],
+      "Every clock lost seven minutes the night the prison emptied. Nobody has wound them since.",
+      "The first clock ticks. The others follow.",
+    ],
+    [
+      "Captain’s hold",
+      [27, 28],
+      [15, 37],
+      [
+        [3, 3, 8],
+        [6, 6, 5],
+        [13, 4, 7],
+        [21, 3, 4],
+        [24, 6, 6],
+      ],
+      "Finn’s knot holds the cabin shut from inside. The captain’s log ends with a drawing of a bell.",
+      "Astrid cut the last net off the wreck.",
+    ],
+    [
+      "Reed loft",
+      [33, 19],
+      [22, 46],
+      [
+        [3, 8, 8],
+        [8, 5, 6],
+        [13, 3, 5],
+        [18, 5, 5],
+        [22, 8, 7],
+      ],
+      "Air runs through a cracked pipe. Put your ear to it and you can hear the harbour market.",
+      "Sol plays a chord. The divers sing back.",
+    ],
+    [
+      "Lantern ribs",
+      [42, 28],
+      [18, 37],
+      [
+        [7, 5, 6],
+        [4, 3, 4],
+        [12, 3, 5],
+        [17, 5, 5],
+        [22, 3, 5],
+        [28, 6, 6],
+      ],
+      "A sailor carved a star into each rib. Follow the brightest ones and they lead back to the breathing hole.",
+      "Lise keeps the lamps lit for the calves.",
+    ],
+    [
+      "Red loom",
+      [21, 25],
+      [26, 57],
+      [
+        [3, 3, 4],
+        [8, 6, 8],
+        [14, 3, 5],
+        [19, 6, 4],
+        [24, 4, 8],
+      ],
+      "The royal tapestry has a second picture on the back. Mother, without her wings, leading the exiles out.",
+      "Kari hangs it with the back facing the door.",
+    ],
+    [
+      "Star deck",
+      [27, 57],
+      [18, 41],
+      [
+        [5, 7, 7],
+        [11, 5, 4],
+        [15, 3, 5],
+        [20, 5, 5],
+        [25, 7, 5],
+        [30, 4, 6],
+      ],
+      "A brass pointer tracks the road below. Mother scratched ‘home’ beside a dot too small for the map.",
+      "Freja has left a letter at every crossing.",
+    ],
+    [
+      "Glass archive",
+      [36, 25],
+      [24, 57],
+      [
+        [3, 5, 6],
+        [8, 3, 4],
+        [12, 6, 5],
+        [17, 8, 5],
+        [22, 6, 5],
+        [26, 3, 5],
+        [31, 6, 5],
+      ],
+      "I breathe on the mirror. Under the frost is my name in Mother’s hand. She left room for me to write beside it.",
+      "Arne has set out two pens.",
+    ],
+  ];
+  function rebuild() {
+    const id = chapterIndex(),
+      [, east, deep] = houses[id];
+    inside = null;
+    const entrance = [0, 3.25, 3.25, 3.25, 5.1, 0, 0, 0, 0, 8.25][id];
+    if (id === 10) neighbourhood[0].x = 4 * T;
+    if (id === 12) neighbourhood[0].x = 11 * T;
+    if (id === 11) neighbourhood[3].x = 31 * T;
+    wards = [
+      entrance ? { x: entrance * T, y: neighbourhood[0].y } : neighbourhood[0],
+      point(...east),
+      point(...deep),
+    ];
+    Object.assign(neighbourhood[1], wards[1]);
+    // Replace the repeated aerial shelves with local rooflines. Keep quest and moving machinery intact.
+    if (region >= 0 && !seaLevel()) {
+      land = land.filter((l) => {
+        if (!l.one || l.h !== 10 || l.w !== 4 * T || l.lift || l.catwalk)
+          return true;
+        loot = loot.filter(
+          (a) =>
+            a.k !== "star" ||
+            abs(a.y + 15 - l.y) > 2 ||
+            a.x < l.x ||
+            a.x > l.x + l.w,
+        );
+        return false;
+      });
+    }
+    // Open galleries into double-height courts. Bridges keep the original footpath.
+    const courts = [
+      [[27, 33, 7]],
+      [
+        [14, 35, 9],
+        [32, 42, 7],
+      ],
+      [[22, 42, 6]],
+      [[22, 35, 11]],
+      [
+        [23, 16, 8],
+        [24, 23, 12],
+        [24, 30, 6],
+      ],
+      [
+        [13, 51, 8],
+        [9, 44, 6],
+        [13, 37, 5],
+      ],
+      [
+        [43, 30, 9],
+        [48, 37, 6],
+        [44, 44, 7],
+      ],
+      [
+        [36, 33, 10],
+        [43, 41, 10],
+      ],
+      [
+        [25, 33, 15],
+        [19, 41, 11],
+        [12, 49, 6],
+      ],
+      [
+        [25, 33, 6],
+        [26, 41, 9],
+        [27, 49, 5],
+        [22, 57, 7],
+      ],
+      [
+        [17, 19, 7],
+        [22, 28, 9],
+      ],
+      [
+        [22, 37, 6],
+        [20, 46, 6],
+      ],
+      [
+        [15, 10, 5],
+        [18, 19, 6],
+        [15, 28, 9],
+      ],
+      [
+        [36, 33, 7],
+        [24, 41, 12],
+      ],
+      [
+        [31, 57, 10],
+        [26, 65, 9],
+      ],
+      [
+        [17, 33, 6],
+        [20, 41, 9],
+        [13, 49, 6],
+        [9, 57, 7],
+      ],
+    ][id];
+    for (const [cx, row, width] of courts) {
+      const next = [];
+      for (const l of land) {
+        const a = Math.max(l.x, (cx - width / 2) * T),
+          b = Math.min(l.x + l.w, (cx + width / 2) * T);
+        if (!l.solid || l.slope || l.h > 2 * T || l.y !== row * T || b <= a) {
+          next.push(l);
+          continue;
+        }
+        if (a > l.x) next.push({ ...l, w: a - l.x });
+        if (!seaLevel())
+          next.push({
+            x: a,
+            y: l.y,
+            w: b - a,
+            h: 9,
+            one: true,
+            catwalk: true,
+            arcade: true,
+          });
+        if (b < l.x + l.w) next.push({ ...l, x: b, w: l.x + l.w - b });
+      }
+      land = next;
+    }
+    // Each stair follows its own roof. Additional awnings mark the two back streets.
+    const roofs = [
+      [
+        [1, 7, 3],
+        [5, 5, 4],
+      ],
+      [
+        [1, 15, 4],
+        [5, 12, 4],
+      ],
+      [
+        [1, 15, 3],
+        [8, 12, 5],
+      ],
+      [
+        [1, 15, 4],
+        [9, 12, 3],
+      ],
+      [
+        [10, 6, 5],
+        [15, 4, 6],
+        [22, 6, 6],
+        [32, 5, 5],
+      ],
+      [
+        [2, 62, 6],
+        [9, 61, 5],
+        [16, 62, 3],
+      ],
+      [
+        [12, 6, 4],
+        [17, 4, 9],
+        [26, 6, 4],
+      ],
+      [
+        [12, 6, 7],
+        [20, 4, 3],
+      ],
+      [
+        [16, 70, 4],
+        [21, 68, 9],
+        [31, 70, 7],
+      ],
+      [
+        [2, 6, 3],
+        [6, 4, 4],
+        [11, 6, 6],
+      ],
+      [],
+      [],
+      [],
+      [
+        [10, 6, 11],
+        [21, 4, 5],
+        [27, 6, 3],
+      ],
+      [
+        [15, 70, 4],
+        [20, 68, 4],
+        [25, 70, 4],
+        [30, 68, 4],
+      ],
+      [
+        [11, 6, 5],
+        [16, 4, 8],
+        [24, 6, 5],
+        [31, 4, 4],
+      ],
+    ][id];
+    for (const [x, y, w] of roofs) {
+      land.push({ ...point(x, y), w: w * T, h: 10, one: true, roof: true });
+      for (let k = 1; k < w; k += 2)
+        loot.push({ x: (x + k) * T, y: y * T - 16, k: "star" });
+    }
+    walkers = [];
+    for (let l of land) {
+      if (l.one || l.slope || l.w < 5 * T || l.y < 4 * T || l.y === guardian.y)
+        continue;
+      const route = wards.find(
+        (a) => a.y === l.y && a.x >= l.x && a.x <= l.x + l.w,
+      );
+      if (!route && l.w < 12 * T) continue;
+      let x = route?.x ?? l.x + l.w / 2;
+      for (let side of route ? [-1, 1] : [1]) {
+        const from = Math.max(l.x + 16, x + (side < 0 ? -103 : 32)),
+          to = Math.min(l.x + l.w - 16, x + (side < 0 ? -32 : 106));
+        if (
+          to - from < 18 ||
+          land.some(
+            (b) =>
+              !b.one &&
+              b !== l &&
+              b.x < to &&
+              b.x + b.w > from &&
+              b.y < l.y &&
+              b.y + b.h > l.y - 32,
+          ) ||
+          spikes.some(
+            (s) => abs(l.y - s.y) < 10 && s.x < to && s.x + s.w > from,
+          )
+        )
+          continue;
+        walkers.push({ from, to, y: l.y, f: walkers.length + id });
+      }
+    }
+  }
+  const closeTo = (a) => abs(a.x - p.x) < 33 && abs(a.y - p.y) < 36;
+  const entryAt = () =>
+    !chamber && !ride && !inside && wards ? wards.findIndex(closeTo) : -1;
+  const exitNames = ["Front street", "Side street", "Back lane"];
+  function visitHouse(n) {
+    const id = chapterIndex(),
+      plan = houses[id][3];
+    const old = {
+      p,
+      land,
+      worldW,
+      worldH,
+      ropes,
+      doors,
+      spikes,
+      caches,
+      beacons,
+      loot,
+      shots,
+      fx,
+      cam,
+      time,
+      shake,
+    };
+    const gates = [
+      point(2, 11),
+      ...[plan[0], plan.at(-1)].map(([x, h, w]) => point(x + w / 2, 11 - h)),
+    ];
+    inside = { old, gates, id, origin: n, read: false };
+    worldW = (Math.max(...plan.map(([x, h, w]) => x + w)) + 2) * T;
+    worldH = 12 * T;
+    land = [{ x: 0, y: 11 * T, w: worldW, h: T, solid: true }];
+    ropes = [];
+    doors = [];
+    spikes = [];
+    caches = [];
+    beacons = [];
+    loot = [];
+    shots = [];
+    fx = [];
+    for (const [x, h, w] of plan) {
+      const a = point(x, 11 - h);
+      land.push({ ...a, w: w * T, h: 12, one: true, catwalk: true });
+      // Continuous ladders allow climbing through the balcony or dropping back to street level.
+      const mid = a.x + (w * T) / 2;
+      ropes.push({ x: mid, y: a.y, end: 11 * T });
+    }
+    p = {
+      ...old.p,
+      ...gates[n],
+      v: 0,
+      u: 0,
+      ground: null,
+      rope: null,
+      dive: false,
+      cut: 0,
+      queue: 0,
+      drop: 0,
+      inv: 0,
+      buffer: 0,
+    };
+    cam = {
+      x: clamp(p.x - 240, 0, worldW - W),
+      y: clamp(p.y - 180, 0, worldH - H),
+    };
+    playCheckpointSFX();
+  }
+  function leaveHouse(n) {
+    const a = wards[n];
+    ({
+      p,
+      land,
+      worldW,
+      worldH,
+      ropes,
+      doors,
+      spikes,
+      caches,
+      beacons,
+      loot,
+      shots,
+      fx,
+      cam,
+      time,
+      shake,
+    } = inside.old);
+    inside = null;
+    Object.assign(p, a, {
+      u: 0,
+      v: 0,
+      ground: null,
+      rope: null,
+      dive: false,
+      drop: 0,
+      inv: Math.max(0.9, p.inv),
+    });
+    if (seaLevel()) p.air = airMax();
+    cam.x = clamp(p.x - 240, 0, worldW - W);
+    cam.y = clamp(p.y - 166, 0, worldH - H);
+    battle.dash = 0;
+    pip.x = p.x;
+    pip.y = p.y - 40;
+    notice = 0;
+    playCheckpointSFX();
+  }
+  function houseTick(dt) {
+    const n = inside.gates.findIndex(closeTo);
+    if (hit("pause")) return leaveHouse(inside.origin);
+    if (hit("ok") && n >= 0) return leaveHouse(n);
+    time += dt;
+    move(dt);
+    shots.length = fx.length = 0;
+    cam.x += (clamp(p.x - 240, 0, worldW - W) - cam.x) * dt * 9;
+    cam.y += (clamp(p.y - 170, 0, worldH - H) - cam.y) * dt * 8;
+    if (abs(p.x - worldW * 0.5) < 34 && p.y > 10 * T) {
+      inside.read = true;
+      if (!D.keepsakes.includes(inside.id)) {
+        D.keepsakes.push(inside.id);
+        earn(18, 9);
+        playCollectSFX();
+      }
+    } else inside.read = false;
+  }
+  function woodwork(x, y, w, h) {
+    rect(x, y, w, h, "#170e20");
+    rect(x + 1, y + 1, w - 2, h - 2, "#583036");
+    rect(x + 2, y + 1, w - 4, 2, "#ba7850");
+    rect(x + 2, y + 3, 2, h - 5, "#9d5941");
+  }
+  function portal(a, label) {
+    const { x, y } = a;
+    woodwork(x - 16, y - 45, 32, 45);
+    rect(x - 11, y - 40, 22, 40, "#140f20");
+    for (let i = -9; i <= 9; i += 5) rect(x + i, y - 38, 4, 38, "#69393a");
+    rect(x - 10, y - 36, 19, 2, gold);
+    rect(x + 4, y - 18, 3, 4, gold);
+    text(label, x, y - 49, 11, cyan);
+  }
+  function houseView() {
+    const { id, gates, read } = inside;
+    const [name, , , , note, after] = houses[id];
+    const w = quarters.width / 4,
+      h = quarters.height / 4;
+    g.drawImage(
+      quarters,
+      (id % 4) * w + 4,
+      Math.floor(id / 4) * h + 4,
+      w - 8,
+      h - 8,
+      -cam.x * 0.18,
+      -cam.y * 0.3,
+      W + (worldW - W) * 0.18,
+      H + 24,
+    );
+    rect(0, 0, W, H, "#120d2340");
+    g.save();
+    g.translate(-round(cam.x), -round(cam.y));
+    for (let a of ropes) {
+      for (let dx of [-6, 5]) woodwork(a.x + dx, a.y, 4, a.end - a.y);
+      for (let y = a.y + 4; y < a.end; y += 9)
+        rect(a.x - 6, y, 15, 3, "#dfae69");
+    }
+    for (const l of land) {
+      if (l.one)
+        for (let x of [l.x + 4, l.x + l.w - 5]) {
+          poly(
+            "#412437",
+            x,
+            l.y + 10,
+            x + (x < l.x + 9 ? 23 : -23),
+            l.y + 10,
+            x,
+            l.y + 34,
+          );
+        }
+      terrain(l);
+    }
+    gates.forEach((a, i) => portal(a, ["I", "II", "III"][i]));
+    sprite(village, id % 2 ? 8 : 9, worldW / 2 - 39, 11 * T, 44);
+    woodwork(worldW / 2 - 16, 11 * T - 17, 32, 17);
+    text("✦", worldW / 2, 11 * T - 23 + Math.sin(time * 4) * 2, 16, gold);
+    sprite(
+      hero,
+      p.rope
+        ? 4
+        : !p.ground
+          ? 2
+          : abs(p.v) > 10
+            ? 4 + (Math.floor(time * 12) % 8)
+            : 0,
+      p.x,
+      p.y,
+      48,
+      p.d,
+    );
+    g.restore();
+    const n = gates.findIndex(closeTo);
+    panel(74, 4, 332, 22);
+    text(
+      name +
+        "  •  " +
+        (n < 0 ? "↑ ↓ climb   Esc return" : "Enter / tap • " + exitNames[n]),
+      240,
+      19,
+      10,
+      gold,
+    );
+    if (read) {
+      panel(49, 42, 382, 86);
+      text(
+        missing[id][0] +
+          "  •  " +
+          missing[id][1] +
+          "  /  " +
+          D.keepsakes.length +
+          " of 16",
+        240,
+        60,
+        11,
+        gold,
+      );
+      printLines(note, 60, 78, 356, 10);
+      text(
+        D.rescues.includes(id) ? after : localHelp[id][1],
+        240,
+        117,
+        10,
+        cyan,
+      );
+    } else if (n < 0) {
+      text(
+        "✦  " +
+          (D.keepsakes.includes(id)
+            ? "Read the record"
+            : "Find the record  +9 gold"),
+        240,
+        39,
+        10,
+        cyan,
+      );
+    }
+  }
+  // Timberwork is behind collision surfaces. Every post starts at the actual lip.
+  // The wildlife lives on a specific stretch of street. It can be used once
+  // per expedition, independently of gold or the saved house records.
+  const localHelp = [
+    ["Bell moths", "Feed on the moss. Their dust renews magic."],
+    ["Harbour gulls", "Watch for gulls over the dock. They mark a shortcut."],
+    ["Coal finches", "Follow the sparks up to the works."],
+    ["Snow ravens", "Hear them calling? The snow court is east."],
+    ["Mill bees", "Fresh honey for the road."],
+    ["Wax bees", "The queen has opened the comb."],
+    ["Moon moths", "Silver wings lead to the shrine."],
+    ["Cinder gnats", "The furnace draws them to the shafts."],
+    ["Fireflies", "Embers gather where the glass cools."],
+    ["Brass beetles", "They feed on the oil under the clock."],
+    ["Silver shoal", "Follow the bubbles for air."],
+    ["Reedfish", "The little ones breathe out as they sing."],
+    ["Glow fry", "A school of living lanterns."],
+    ["Loom moths", "Silk catches in the old threads."],
+    ["Star swifts", "They ride the warm air."],
+    ["Ghost moths", "Each light remembers a name."],
+  ];
+  function fieldLife() {
+    const id = chapterIndex();
+    for (const a of walkers) {
+      if (abs(a.y - p.y) > 55 || abs(a.from - p.x) > 135) continue;
+      const { x, near } = wander(a);
+      if (!near || a.spent || abs(x - p.x) > 28) continue;
+      const water = seaLevel(),
+        heal = [4, 5, 13].includes(id);
+      if (
+        water
+          ? p.air >= airMax() - 3
+          : heal
+            ? p.hp >= maxHP()
+            : battle.mana >= spiritMax() - 10
+      )
+        continue;
+      a.spent = true;
+      if (water) p.air = airMax();
+      else if (heal) p.hp++;
+      else spirit(16);
+      burst(x, a.y - 20, cyan, 8);
+      if (notice <= 0)
+        tell(
+          localHelp[id][0] +
+            (water
+              ? " • air refilled"
+              : heal
+                ? " • +1 heart"
+                : " • +16 spirit"),
+        );
+      break;
+    }
+  }
+  function wander({ from, to, y, f }) {
+    const t = time * (0.42 + 0.06 * (f % 4)) + f * 2.4;
+    const x = (from + to) / 2 + (Math.sin(t) * (to - from)) / 2;
+    return { x, t, near: abs(p.x - x) < 62 && abs(p.y - y) < 46 };
+  }
+
+  function streetscape(id, rank) {
+    const wet = seaLevel(),
+      green = id === 0 || (id >= 4 && id <= 6);
+    const open = D.keepsakes.includes(id),
+      returnedHome = D.rescues.includes(id);
+    for (const l of land) {
+      const { x, y, w } = l;
+      if (
+        y < cam.y - 168 ||
+        y > cam.y + H ||
+        x + w < cam.x ||
+        x > cam.x + W ||
+        l.dx ||
+        l.dy ||
+        l.slope
+      )
+        continue;
+      if (wet) continue;
+      if (l.roof) {
+        const colors = green
+          ? ["#742539", "#ffcf7b"]
+          : id >= 13 || id === 3
+            ? ["#413369", "#9edfff"]
+            : ["#994727", "#eeb245"];
+        for (let i = 0; i < w; i += 8)
+          rect(x + i, y + 6, 8, 8, colors[+(i % 16 === 0)]);
+        for (let X of [x + 3, x + w - 7]) {
+          const below = land.reduce(
+            (h, b) =>
+              b !== l && b.y > y && b.x <= X && b.x + b.w > X
+                ? Math.min(h, b.y - y)
+                : h,
+            Infinity,
+          );
+          if (below <= 6 * T) woodwork(X, y + 8, 5, below - 8);
+          else
+            poly(
+              "#894830",
+              X,
+              y + 12,
+              X + (X < x + w / 2 ? 18 : -18),
+              y + 12,
+              X,
+              y + 31,
+            );
+        }
+      } else if (!l.one && l.h <= T * 2 && w >= 2 * T) {
+        for (let X = x + 12; X < x + w - 10; X += 84) {
+          if (X < cam.x - 44 || X > cam.x + W + 44) continue;
+          const floor = land.reduce(
+            (h, b) =>
+              !b.one && b.y > y && b.x <= X && b.x + b.w > X
+                ? Math.min(h, b.y - y)
+                : h,
+            8 * T,
+          );
+          woodwork(X - 5, y + 12, 10, floor - 12);
+          for (const d of [-1, 1]) {
+            poly("#321c27", X, y + 15, X + d * 38, y + 15, X, y + 58);
+            poly(
+              "#a36242",
+              X,
+              y + 49,
+              X + d * 32,
+              y + 17,
+              X + d * 39,
+              y + 17,
+              X,
+              y + 56,
+            );
+          }
+          if (green)
+            for (let j = 0; j < 5; j++)
+              rect(
+                X + j * 4 - 11,
+                y + 20,
+                3,
+                11 + ((j * 17 + X) % 32),
+                j % 2 ? "#537937" : "#345632",
+              );
+        }
+      }
+    }
+    for (let a of wards) {
+      const { x, y } = a;
+      if (abs(x - cam.x - 240) > 360 || abs(y - cam.y - 135) > 260) continue;
+      if (!wet) {
+        const side = x > worldW / 2 ? -1 : 1;
+        const safeAt = (u, w) =>
+          land.some(
+            (l) => !l.one && l.y === y && l.x <= u - w && l.x + l.w >= u + w,
+          );
+        if (safeAt(x + side * 74, 27))
+          sprite(
+            village,
+            rank || open ? 15 : id >= 7 && id <= 9 ? 7 : 6,
+            x + side * 74,
+            y,
+            73,
+          );
+        if (returnedHome && safeAt(x - side * 58, 20))
+          sprite(village, 12, x - side * 58, y, 54);
+      } else {
+        g.strokeStyle = "#7cd3ef";
+        g.beginPath();
+        g.arc(x, y - 23, 29, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+    for (let walker of walkers) {
+      const { from, to, y, f } = walker;
+      if (
+        to < cam.x - 45 ||
+        from > cam.x + 520 ||
+        y < cam.y - 10 ||
+        y > cam.y + H + 96
+      )
+        continue;
+      const { x, t, near } = wander(walker);
+      if (!walker.spent && near) text("✦", x, y - 48, 9, cyan);
+      const d = near ? Math.sign(p.x - x) || 1 : Math.sign(Math.cos(t)) || 1;
+      if (wet) {
+        for (let j = 0; j < 4; j++) {
+          let X = x + j * 9,
+            Y = y - 37 - 11 * Math.sin(j + t * 3) - (near ? 20 : 0);
+          poly(
+            j % 2 ? "#fda249" : cyan,
+            X - 6,
+            Y,
+            X,
+            Y - 3,
+            X + 6,
+            Y,
+            X,
+            Y + 3,
+          );
+          poly(gold, X - 5 * d, Y, X - 10 * d, Y - 4, X - 10 * d, Y + 4);
+        }
+        continue;
+      }
+      let animal = f % 3 === 0 && (green || id >= 13);
+      const size = animal ? 30 : 38;
+      rect(x - 10, y - 2, 20, 3, "#150b2399");
+      sprite(
+        village,
+        animal ? 10 + (f % 2) : 8 + (f % 2),
+        x,
+        y + 2,
+        size + (!near ? Math.sin(t * 17) : 0),
+        d,
+      );
+      if (near && animal) text("♪", x, y - 34, 10, gold);
+      if (!animal && near && f % 3 === 1 && Math.sin(time * 0.9 + f) > 0.35) {
+        const words = returnedHome
+          ? missing[id][0] + " is safe!"
+          : open
+            ? "You found it!"
+            : [
+                "Mind the tide",
+                "Bees are back",
+                "Shift change",
+                "Air ahead",
+                "For the exiles",
+              ][homePort(id)];
+        const width = words.length * 5 + 12;
+        panel(x - width / 2, y - 67, width, 15);
+        text(words, x, y - 56, 8, gold);
+      }
+      if (green || id >= 13) {
+        for (let j = 0; j < 4; j++) {
+          const u = t * 2 + j * 1.6,
+            X = x + Math.cos(u) * 20,
+            Y = y - 40 - Math.sin(u * 2) * 9 - (near ? 24 : 0);
+          const color = id === 5 ? "#fdb334" : id >= 13 ? "#aeeefc" : "#ffdb75";
+          rect(X, Y, 3, 2, color);
+          rect(X + 1, Y - 2, 1, 2, white);
+        }
+      } else if (id >= 7 && id <= 9) {
+        for (let j = 0; j < 5; j++)
+          rect(
+            to + Math.sin(j + t) * 6,
+            y - ((time * 39 + j * 16) % 74),
+            2,
+            3,
+            j % 2 ? gold : "#ff5f39",
+          );
+      } else {
+        const X = from + Math.sin(t) * 55,
+          Y = y - 72 - Math.cos(t * 2) * 16;
+        for (let a of [-1, 1])
+          poly("#18132b", X, Y, X + 8 * a, Y + Math.sin(t * 12) * 4, X, Y + 3);
+      }
+    }
+  }
+
   function shapeDistrict() {
     const id = chapterIndex(),
       [name, material, plan, places] = districts[id];
@@ -8094,6 +9072,7 @@
     );
   }
   function passage() {
+    if (inside) return null;
     if (ride || chamber || !D.rescues.includes(chapterIndex())) return null;
     return neighbourhood.find(
       (a) =>
@@ -8171,7 +9150,7 @@
       rank = townRank(regionId);
     for (const r of crossings) {
       const x = r.x - r.w / 2,
-        y = r.y - 140,
+        y = r.y,
         h = r.end - y;
       if (x > cam.x + W || x + r.w < cam.x || r.end < cam.y || y > cam.y + H)
         continue;
@@ -8183,11 +9162,8 @@
         h,
         seaLevel() ? "#00557875" : industrial ? "#130c24b8" : "#180b2b86",
       );
-      for (let side of [x, x + r.w - 6]) {
-        rect(side, y, 6, h, "#151021ac");
-        rect(side + 1, y, 1, h, industrial ? "#e39556" : "#5ca7b2");
-        for (let j = y; j < r.end; j += 48) rect(side - 2, j, 10, 4, "#b6a982");
-      }
+      if (industrial)
+        for (let side of [x, x + r.w - 7]) woodwork(side, y, 7, h);
       for (let j = 0; j < 16; j++) {
         const v = (time * 47 + j * 83) % h,
           yy = seaLevel() || id === 14 ? r.end - v : y + v;
@@ -8247,19 +9223,9 @@
             yy + 3,
           );
         }
-      } else if (i === 0 || rank > 0) {
-        const pos = time * 0.76 + i;
-        sprite(
-          village,
-          [9, 8, 10, 11][(i + regionId) % 4],
-          x + Math.sin(pos) * 26,
-          y + 1,
-          33,
-          Math.cos(pos) > 0 ? 1 : -1,
-        );
-        if (rank === 2) sprite(village, 15, x + 57, y + 1, 46);
       }
     }
+    streetscape(id, rank);
   }
   function terrain(l) {
     const { x, y, w, h } = l,
@@ -8314,6 +9280,7 @@
   function level(n, woodLevel = -1) {
     buildLevel(n, woodLevel);
     shapeDistrict();
+    rebuild();
   }
   function buildLevel(n, woodLevel) {
     region = woodLevel;
@@ -9327,6 +10294,7 @@
         playNote(1175, 0.07, "triangle", 0.085);
       }
     }
+    if (inside) return;
     if (p.queue && !p.cut && !p.dive) {
       p.queue = 0;
       p.combo = p.chain ? (p.combo + 1) % 3 : 0;
@@ -10365,6 +11333,7 @@
       rect(a.x * scale - 2, a.y * scale - 6, 4, 6, "#dc85ff");
     for (let a of beacons)
       rect(a.x * scale, a.y * scale - 6, 3, 6, a.lit ? cyan : "#ff504c");
+    for (const a of wards) text("⌂", a.x * scale, a.y * scale - 2, 12, cyan);
     const lost = castaway();
     if (lost) text("!", lost.x * scale, lost.y * scale - 2, 11, gold);
     gem(gate.x * scale, gate.y * scale - 3, 5, gold);
@@ -10419,6 +11388,13 @@
       muted ? audioCtx.suspend() : audioCtx.resume();
     }
     let ok = hit("ok") || hit("jump") || hit("sword");
+    if (inside) {
+      if (state === "pause") {
+        if (hit("pause") || ok) state = "play";
+        return;
+      }
+      return houseTick(dt);
+    }
     const prior = state;
     progressVoice(dt);
     if (prior !== state) return;
@@ -10537,6 +11513,10 @@
       railTick(dt);
       return;
     }
+    if (hit("ok") && entryAt() >= 0) {
+      visitHouse(entryAt());
+      return;
+    }
     if (hit("passage") && passage()) {
       travelPassage(passage());
       return;
@@ -10568,7 +11548,10 @@
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
-    if (!chamber) rescue();
+    if (!chamber) {
+      rescue();
+      fieldLife();
+    }
     if (region >= 9) kinTick(dt);
     else if (region >= 6) reefTick();
     else if (region >= 3) eastTick();
@@ -11144,7 +12127,6 @@
     );
     if (!chamber) {
       district();
-      districtArt();
     }
     for (let r of rooms) {
       if (r.y + r.h < cam.y || r.x > cam.x + 480 || r.x + r.w < cam.x) continue;
@@ -11163,6 +12145,11 @@
       }
       g.restore();
     }
+    if (!chamber) districtArt();
+    if (!chamber)
+      for (const a of wards)
+        if (!doors.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
+          portal(a, "⌂");
     for (let r of ropes) {
       rect(r.x - 2, r.y, 5, r.end - r.y, ink);
       for (let i = r.y; i < r.end; i += 8) {
@@ -11179,7 +12166,13 @@
         rect(i + 3, t.y - 7, 1, 5, white);
       }
     for (let a of signs) {
-      rect(a.x - 2, a.y - 20, 4, 20, ink);
+      if (
+        !chamber &&
+        (crossings.some((r) => r.x === a.x && r.y === a.y) ||
+          (abs(a.x - wards[0].x) < 100 && a.y === wards[0].y))
+      )
+        continue;
+      woodwork(a.x - 3, a.y - 20, 6, 20);
       rect(a.x - 11, a.y - 24, 22, 13, ink);
       rect(a.x - 10, a.y - 23, 20, 11, "#a65735");
       text("➜", a.x, a.y - 13, 12, gold);
@@ -11229,6 +12222,8 @@
       for (let j of [-30, -7]) rect(a.x - 10, a.y + j, 20, 3, ink);
       rect(a.x + 5, a.y - 17, 3, 3, gold);
       gem(a.x, a.y - 36, 5, "#db88ff");
+      if (!chamber && wards.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
+        text("⌂", a.x, a.y - 48, 12, cyan);
     }
     for (let flag of beacons) {
       rect(flag.x - 1, flag.y - 51, 3, 51, ink);
@@ -11535,6 +12530,10 @@
       );
       return;
     }
+    if (entryAt() >= 0) {
+      panel(116, 48, 224, 20);
+      text("Enter / tap • " + houses[chapterIndex()][0], 228, 62, 10, gold);
+    }
     let hint = signs.find((a) => abs(p.x - a.x) < 46 && abs(p.y - a.y) < 36)?.s;
     if (
       caches.some((a) => !a.open && abs(a.x - p.x) < 55 && abs(a.y - p.y) < 35)
@@ -11764,7 +12763,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("WARRIORS OF ASGARD   •   R9", 0, 256, 8, "#e2d4b8");
+    text("WORLD REFORGED   •   R9B", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -11772,6 +12771,11 @@
     document
       .querySelector("nav")
       .classList.toggle("active", state === "play" || state === "pause");
+    if (inside) {
+      houseView();
+      if (state === "pause") text("Paused • P / tap", 240, 133, 14, gold);
+      return;
+    }
     if (state === "east") {
       drawEast();
       bellButton();
@@ -11985,6 +12989,7 @@
       "art/highcourt.webp",
       "art/strata.webp",
       "art/landmarks.webp",
+      "art/quarters.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -12037,6 +13042,7 @@
         courtArt,
         strata,
         landmarks,
+        quarters,
       ] = images;
       requestAnimationFrame(loop);
     })
