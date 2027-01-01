@@ -9460,7 +9460,7 @@
 
   // Structure is attached to world coordinates. Recessed faces are scenery:
   // only the bright lips in land are walkable. Plan once, after all cuts.
-  let facades, joinery, masonry, barkArt;
+  let facades, joinery, masonry, barkArt, materials;
   function planStructure(id) {
     const wet = seaLevel(),
       green = [0, 4, 5, 6].includes(id);
@@ -9603,7 +9603,33 @@
       while (recent.includes(f.seed % choices)) f.seed++;
       lastBark.set(key, [f.seed % choices, ...recent.slice(0, 2)]);
     }
-    return { frames, rails };
+    // Pick the actual footing after insetting a balcony. A lower fixed
+    // gallery can support the upper one. Never attach a brace to a lift.
+    for (const f of frames) {
+      if (f.type !== "gallery" && f.type !== "branch") continue;
+      const inset = Math.min(10, Math.floor((f.b - f.a) * 0.21));
+      f.end = [f.a + inset + 4, (f.a + f.b) / 2, f.b - inset - 4].map((x) => {
+        let foot = foundation(x, f.y);
+        for (const b of fixed) {
+          if (!b.one || b.vaultBridge || x < b.x + 6 || x > b.x + b.w - 6)
+            continue;
+          if (b.y > f.y + 10) foot = Math.min(foot, b.y);
+        }
+        return Math.max(f.y, round(foot));
+      });
+      f.bottom = Math.max(...f.end);
+    }
+    // Recessed foundations under the submerged doors stop at the next
+    // reef, so a swimmer can still pass in front of them.
+    const moorings = wet
+      ? [...wards, gate].map(({ x, y }, i) => ({
+          x,
+          y,
+          base: foundation(x, y),
+          exit: i === wards.length,
+        }))
+      : [];
+    return { frames, rails, moorings };
   }
 
   // Integer mixing avoids the repeating motifs produced by tile-aligned
@@ -9672,7 +9698,7 @@
   // long shafts do not show a horizontal tile boundary.
   function bark(f) {
     const { a, b, y, end, seed, type } = f,
-      foot = end[1] + 2,
+      foot = end[1] + 17,
       top = y - 2;
     const w = b - a,
       h = foot - top;
@@ -9894,6 +9920,21 @@
       pier(a, y, w, bottom - y, row);
       return;
     }
+    function shoulder() {
+      if (slim && bottom - y > 14) {
+        const brace = root ? "#765134" : "#825538";
+        for (const d of [-1, 1]) {
+          const u = d < 0 ? a : b,
+            v = root ? m : u - d * 5;
+          const depth = Math.min(30, (root ? end[1] : end[d < 0 ? 0 : 2]) - y);
+          if (depth < 12) continue;
+          const q = root ? u : u - d * Math.min(19, w * 0.41);
+          wire(q, y + 2, v, y + depth, "#151017", 7);
+          wire(q, y + 2, v, y + depth, brace, 4);
+          wire(q, y + 1, v, y + depth - 1, root ? "#a59356" : "#d09862", 1);
+        }
+      }
+    }
     const path = new Path2D();
     if (root || reef) {
       // A forked trunk or buttress broadens at both the ledge and its footing.
@@ -9930,8 +9971,13 @@
           foot - h * 0.14,
         );
       }
-      path.lineTo(m - flare, foot);
-      path.lineTo(m + flare, foot);
+      // Let the roots run into sloping ground rather than terminate on a flat cut.
+      const drop = Math.min(16, h * 0.21);
+      path.lineTo(m - flare, foot + drop);
+      path.lineTo(m - flare * 0.3, foot + 3);
+      path.lineTo(m, foot + drop);
+      path.lineTo(m + flare * 0.41, foot + 1);
+      path.lineTo(m + flare, foot + drop);
       if (form === 2 || form === 4) {
         path.quadraticCurveTo(
           cx - r * 0.7,
@@ -9989,17 +10035,25 @@
     g.save();
     g.clip(path);
     if (root) bark(f);
+    else if (reef || w < 68 || bottom - y > 170)
+      blocks(reef ? 4 : row, a, y - 2, w, bottom - y + 20);
     else facing(facades, id, a, y - 2, w, bottom - y + 5, 110, seed);
     rect(
       a,
       y - 2,
       w,
-      bottom - y + 6,
-      reef ? "#00192896" : root ? "#050f12a0" : "#090a128a",
+      bottom - y + 20,
+      reef
+        ? "#00192880"
+        : root
+          ? slim
+            ? "#050f1244"
+            : "#050f1288"
+          : "#090a1274",
     );
     rect(a, y, w, 9, "#0a070d82");
-    g.lineWidth = 5;
-    g.strokeStyle = "#0b0b13ab";
+    g.lineWidth = slim ? 3 : 5;
+    g.strokeStyle = slim ? "#8e684380" : "#0b0b13ab";
     g.stroke(path);
     g.restore();
     if (root || reef) {
@@ -10020,11 +10074,68 @@
         if (foot - y > 32) pier(x - 3, foot - 10, 14, 11, row);
       }
     }
+    shoulder();
+  }
+  function mooring({ x, y, base, exit }, id) {
+    if (
+      x < cam.x - 75 ||
+      x > cam.x + W + 75 ||
+      base < cam.y - 5 ||
+      y > cam.y + H + 6
+    )
+      return;
+    const w = exit ? 34 : 26,
+      h = base - y;
+    if (h < 1) return;
+    g.save();
+    g.beginPath();
+    g.moveTo(x - w, y - 1);
+    g.lineTo(x + w, y - 1);
+    g.bezierCurveTo(
+      x + w,
+      y + h * 0.16,
+      x + 6,
+      y + h * 0.11,
+      x + 14,
+      base - h * 0.22,
+    );
+    g.lineTo(x + w + 8, base + 6);
+    g.lineTo(x - w - 8, base + 6);
+    g.bezierCurveTo(x - 4, base - h * 0.17, x - 10, y + h * 0.22, x - w, y + 3);
+    g.closePath();
+    g.clip();
+    panelSample(masonry, 4 + (id % 4), x - w - 9, y - 2, 2 * w + 18, h + 10);
+    for (const d of [-1, 1]) {
+      wire(x + d * 11, y + 5, x + d * 8, base, "#3a756f", 6);
+      wire(x + d * 11, y + 5, x + d * 8, base, "#cbad66", 2);
+    }
+    rect(x - w - 9, y, 2 * w + 18, h + 6, "#031b2a66");
+    g.restore();
+    poly(
+      "#091d28",
+      x - w - 3,
+      y - 2,
+      x + w + 3,
+      y - 2,
+      x + w - 3,
+      y + 6,
+      x + 12,
+      y + 11,
+      x - 12,
+      y + 11,
+      x - w + 3,
+      y + 6,
+    );
+    wire(x - w, y, x + w, y, "#699b95", 3);
+    if (h >= 28) {
+      const prop = id === 10 ? 9 : id === 11 ? 13 : 12;
+      fixture(prop, x - 14, base + 3, 52, Math.min(42, h));
+    }
   }
   function structure() {
     const id = chapterIndex(),
       row = districts[id][1] || 1;
-    const { frames, rails } = crypt.structure;
+    const { frames, rails, moorings } = crypt.structure;
     for (const f of frames) {
       if (
         f.b < cam.x - 10 ||
@@ -10036,6 +10147,7 @@
       if (f.type === "house" || f.type === "hall") streetFront(f, id, row);
       else bearing(f, id, row);
     }
+    for (const a of moorings) mooring(a, id);
     for (const { a, b, y, end, l, feet } of rails) {
       if (b < cam.x - 50 || a > cam.x + W + 50 || y > cam.y + H + 12) continue;
       for (const [x, base] of feet) {
@@ -10139,6 +10251,76 @@
     }
     streetscape(id);
   }
+  // World-aligned material courses run behind the thin playable trim.
+  // Overlap the courses on a staggered bond to break vertical tiling.
+  const blockRows = [0, 0, 4, 8, 12, 14];
+  const courseCache = new Map();
+  function course(tile, unit, rh) {
+    if (courseCache.has(tile)) return courseCache.get(tile);
+    const c = document.createElement("canvas"),
+      ctx = c.getContext("2d");
+    c.width = unit + 24;
+    c.height = rh + 24;
+    ctx.imageSmoothingEnabled = false;
+    // Let the stone break across courses. Timber joins follow the frame.
+    if (tile >= 4) {
+      ctx.beginPath();
+      ctx.moveTo(0, c.height);
+      for (let v = c.height; v >= 0; v -= 6)
+        ctx.lineTo(4 + (grain(tile, v) % 17), v);
+      for (let u = 0; u <= c.width; u += 7)
+        ctx.lineTo(u, 3 + (grain(u, tile) % 16));
+      ctx.lineTo(c.width, 0);
+      ctx.lineTo(c.width, c.height);
+      ctx.closePath();
+      ctx.clip();
+    }
+    const sw = materials.width / 4,
+      sh = materials.height / 4;
+    ctx.drawImage(
+      materials,
+      sw * (tile % 4) + 9,
+      sh * Math.floor(tile / 4) + 9,
+      sw - 18,
+      sh - 18,
+      0,
+      0,
+      c.width,
+      c.height,
+    );
+    if (tile < 4) {
+      ctx.fillStyle = "#1b1113";
+      ctx.fillRect(0, 0, 6, c.height);
+      ctx.fillRect(0, 0, c.width, 6);
+      ctx.fillStyle = "#81533a";
+      ctx.fillRect(1, 0, 3, c.height);
+      ctx.fillRect(0, 1, c.width, 3);
+      ctx.fillStyle = "#d3a66b";
+      ctx.fillRect(2, 2, 2, 2);
+    }
+    courseCache.set(tile, c);
+    return c;
+  }
+  function blocks(row, x, y, w, h) {
+    const unit = [120, 120, 147, 106, 134, 128][row],
+      rh = row === 2 ? 107 : 82;
+    const choices = row >= 4 ? 2 : 4;
+    const left = Math.max(x, cam.x - 6),
+      right = Math.min(x + w, cam.x + W + 6);
+    const top = Math.max(y, cam.y - 6),
+      bottom = Math.min(y + h, cam.y + H + 6);
+    for (let j = Math.floor(top / rh); j * rh < bottom + 24; j++) {
+      const shift = row === 1 ? 0 : (j & 1) * round(unit * 0.5);
+      for (
+        let i = Math.floor((left - shift) / unit);
+        i * unit + shift < right + 24;
+        i++
+      ) {
+        const tile = blockRows[row] + ((i + 3 * j + 4096) % choices);
+        g.drawImage(course(tile, unit, rh), i * unit + shift - 24, j * rh - 24);
+      }
+    }
+  }
   function terrain(l) {
     const { x, y, w, h } = l,
       id = chapterIndex();
@@ -10156,28 +10338,26 @@
     rect(x, y, w, h, ink);
     if (row === 0 && !l.one) earth(l);
     else {
-      const start = Math.floor(Math.max(x, cam.x - 4) / tw) * tw;
-      for (let a = start; a < x + w && a < cam.x + W + 5; a += tw) {
-        for (
-          let b = y + Math.max(0, Math.floor((cam.y - y - 2) / 48)) * 48;
-          b < y + h;
-          b += 48
-        ) {
-          if (b > cam.y + H) break;
-          const crown = b === y && !l.buried;
-          const sh = crown ? height - 7 : height * 0.65;
+      if (!l.one) blocks(row, x, y, w, h);
+      if (!l.buried || l.one) {
+        const offset = grain(row, Math.floor((y + h) / 32)) % round(tw);
+        const trim = l.one ? 18 : row === 2 ? 15 : 10;
+        const start =
+          Math.floor((Math.max(x, cam.x - 5) + offset) / tw) * tw - offset;
+        for (let a = start; a < x + w && a < cam.x + W + 6; a += tw) {
           g.drawImage(
             strata,
             0,
-            crown ? sy : sy + height * 0.28,
+            sy,
             sw,
-            sh,
+            l.one ? height - 7 : (height * trim) / 48,
             a,
-            b,
+            y,
             tw,
-            l.one ? 18 : 48,
+            trim,
           );
         }
+        if (!l.one) rect(x, y + trim - 2, w, 3, "#100d1966");
       }
     }
     if (!l.buried)
@@ -14191,9 +14371,9 @@
     if (depth < 1 || l.w < 2) return null;
     const seed = grain((l.x0 ?? l.x) + side * l.w, l.y0 ?? l.y);
     const w = Math.min(
-      l.w * 0.36,
-      depth * 0.92,
-      (l.one ? 10 : 18) + (seed % 6),
+      l.w * 0.42,
+      depth * 1.14,
+      (l.one ? 12 : 22) + (seed % 6),
     );
     const t = y + covered,
       lip = covered ? 0 : Math.min(4, depth * 0.32);
@@ -14240,7 +14420,7 @@
       const chips = [];
       for (let v = turn * 0.5; v < depth - turn * 0.5; v += 9) {
         const n = grain(seed, v);
-        chips.push([x - side * (n % 4), t + v]);
+        chips.push([x - side * (n % (row === 2 || row === 4 ? 7 : 4)), t + v]);
       }
       points.splice(first, 0, ...chips);
     }
@@ -14697,9 +14877,7 @@
       g.beginPath();
       g.rect(r.x, r.y, r.w, r.h);
       g.clip();
-      for (let j = 0; j < r.h; j += 144)
-        for (let i = 0; i < r.w; i += 216)
-          g.drawImage(r.ice ? ice : hall, r.x + i, r.y + j, 216, 144);
+      g.drawImage(r.ice ? ice : hall, r.x, r.y, r.w, r.h);
       rect(r.x, r.y, r.w, r.h, "#0f103050");
       for (let i of [r.x, r.x + r.w - 9]) {
         rect(i, r.y, 9, r.h, "#181433");
@@ -15589,6 +15767,7 @@
       "art/joinery.webp",
       "art/masonry.webp",
       "art/roots.webp",
+      "art/materials.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -15650,6 +15829,7 @@
         joinery,
         masonry,
         barkArt,
+        materials,
       ] = images;
       requestAnimationFrame(loop);
     })
