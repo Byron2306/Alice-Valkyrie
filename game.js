@@ -255,15 +255,734 @@
   } catch {}
   const pair = (n) => recovered.has(2 * n) && recovered.has(2 * n + 1);
   const maxHP = () =>
-    (pair(0) ? 6 : 5) + D.stats[3] + 2 * Number(wear(1)) + lifeBonus();
+    (pair(0) ? 6 : 5) +
+    D.stats[3] +
+    2 * Number(wear(1)) +
+    lifeBonus() +
+    Number(bond(2, 2));
   const keyOf = (n, i) => 20 + n * 10 + i;
   const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
   const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
+  const recordings = {
+    pip: [
+      [
+        0.03,
+        5.3,
+        "I'm Pip. Official guide to the underworld. Please ignore the screaming.",
+      ],
+      [5.53, 9.2, "The Thornback! When those tusks drop, jump!"],
+      [9.43, 13.9, "Old Ironclaw. Three claws, no manners. Mind the snap!"],
+      [
+        14.13,
+        19.0,
+        "The furnace queen! Watch the sparks. They're coming in pairs!",
+      ],
+      [19.23, 23.7, "That's the Frost King. I thought he'd be shorter."],
+      [23.93, 28.4, "Hold still. I'm very good at mending people. Mostly."],
+      [
+        28.63,
+        33.9,
+        "Hey! I found something. Try your sword on that cracked stone.",
+      ],
+      [
+        34.13,
+        40.2,
+        "I used to ride on Finn's shoulder. He saved this spot for you.",
+      ],
+      [40.43, 44.1, "You left me room on your shoulder."],
+      [
+        44.33,
+        49.6,
+        "That book knows my name. What if I start forgetting yours?",
+      ],
+      [49.83, 54.3, "Then say it with me. Alice. There. Still here."],
+      [54.53, 59.0, "Fair enough. You carry it. I'll watch your back."],
+      [59.23, 64.1, "That's my name in the ink. Don't let it dry."],
+      [64.33, 68.4, "Left wing, right wing. We'll get there together."],
+      [68.63, 72.3, "If I start smoking, turn me over."],
+      [72.53, 75.1, "Two tugs. I promise."],
+      [75.33, 80.2, "She drew a raven here. Look at his ridiculous feet."],
+    ],
+    star: [
+      [
+        0.03,
+        13.0,
+        "The bell came back with a child’s mitten in it. Still warm. Pip, if I tug the rope twice, haul us up. If I tug three times… bring a bigger sword.",
+      ],
+      [
+        13.23,
+        23.5,
+        "Pip, those pipes are singing the names from your ledger. I can hear a second voice underneath. It’s teaching the children how to answer.",
+      ],
+      [
+        23.73,
+        35.5,
+        "Three little lights ahead. Each one blinks when I say a name. The beast is using the prisoners as bait. Let’s give it something else to chew on.",
+      ],
+      [
+        35.73,
+        48.7,
+        "Pip, she wasn’t running away from us. See the little marks on the rail? She carried me this far. Every time I cried she put me down and drew another bird.",
+      ],
+      [
+        48.93,
+        59.2,
+        "Mum, I’ve spent half my life trying to remember your face. I’m going to sit right here and learn it. Pip, shut the book.",
+      ],
+      [59.43, 63.1, "It was Finn's idea. Mind the braid."],
+      [63.33, 65.9, "I packed a fork."],
+      [66.13, 69.1, "Three if you see teeth."],
+      [69.33, 72.3, "He's got your feet, Pip."],
+      [72.53, 76.2, "Then we'll write it in my hand."],
+      [76.43, 79.8, "Keep the book. I trust you."],
+      [80.03, 83.0, "I'll carry it from here."],
+    ],
+    feathers: [
+      [0.03, 3.7, "I checked the ledger. You're still here."],
+      [3.93, 8.4, "First rule of flying. Never look at your feet."],
+      [8.63, 11.6, "My tail's on fire, Alice!"],
+      [11.83, 15.2, "Two pulls on the rope, right?"],
+      [15.43, 20.3, "That bird on the bridge. Did your mum draw him?"],
+      [20.53, 25.4, "I miss the weight of the book. Silly, isn't it?"],
+      [25.63, 30.5, "You trusted me with this. I'll keep your name safe."],
+      [30.73, 34.1, "Finn would have loved that jump."],
+      [34.33, 38.8, "Did you hear it? The bell rang for us."],
+      [39.03, 43.1, "It's so quiet. Even the roots are listening."],
+    ],
+    liv: [
+      [
+        0.03,
+        4.9,
+        "Listen to the roots, Alice. Something down there remembers you.",
+      ],
+      [
+        5.13,
+        10.4,
+        "That bronze bell called the children home before the first frost.",
+      ],
+      [10.63, 15.5, "Finn rang the silver one twice. You always answered him."],
+      [
+        15.73,
+        20.6,
+        "The trees have blossom again. Here, smell the first apple.",
+      ],
+      [20.83, 24.9, "Shall I ring the bell for Finn tonight?"],
+      [25.13, 28.8, "One stroke for every boat still out."],
+      [29.03, 33.9, "Then sit with me. The roots can do the talking."],
+    ],
+    runa: [
+      [
+        0.03,
+        9.1,
+        "Three mornings now, the ferry’s come in empty. Even the dead have stopped arriving. Someone’s put a padlock on the river.",
+      ],
+      [
+        9.33,
+        16.9,
+        "My sister baked for every crossing. Find her three flour sacks and I’ll light the ovens again.",
+      ],
+      [
+        17.13,
+        22.8,
+        "Smell that? The first loaf goes to the ferryman. The second’s yours.",
+      ],
+      [
+        23.03,
+        31.7,
+        "The mill’s turning! A passenger left this branch on the dock. It’s growing towards the oak, even in the dark.",
+      ],
+      [31.93, 35.3, "One loaf left. Who gets it?"],
+      [35.53, 40.4, "I'll wrap it for the crossing. He forgets to eat."],
+      [40.63, 44.7, "Here. Break it down the middle. We'll share."],
+    ],
+    alder: [
+      [
+        0.03,
+        9.1,
+        "They drilled into my heart to make a toll road. Wake my roots before the last of the old paths closes.",
+      ],
+      [
+        9.33,
+        16.5,
+        "Three gilded eggs fell when the branches shook. Bring them back before the crows spot them.",
+      ],
+      [
+        16.73,
+        22.4,
+        "Three little heartbeats. Hold still, little raven. They think you’re their father.",
+      ],
+      [
+        22.63,
+        31.7,
+        "The old trail is open. Something below the Warrens is counting the dead. Listen for the chime of a silver coin.",
+      ],
+    ],
+    siv: [
+      [
+        0.03,
+        9.5,
+        "A bird in a silver mask has been taking names off the passenger list. Your raven knows his whistle. Ask him why.",
+      ],
+      [
+        9.73,
+        16.9,
+        "Look for three lost names in the caves. I can stitch them back onto the list.",
+      ],
+      [
+        17.13,
+        22.4,
+        "Anja. Leif. Inge. I’ll read them aloud so the river remembers.",
+      ],
+    ],
+    brokk: [
+      [
+        0.03,
+        12.6,
+        "A mail skiff landed with no pilot. Just a page from Pip’s ledger, folded round a lump of iron. The iron was singing. I’ve never hated a tune so much.",
+      ],
+      [
+        12.83,
+        21.9,
+        "A soul for every wagon of ore. That’s the price they wrote into the ledger. Send two freight cars back empty.",
+      ],
+      [
+        22.13,
+        30.5,
+        "The Warden keeps winding the same hour. Break his gear locks and the prisoners can finally reach the river.",
+      ],
+      [
+        30.73,
+        40.6,
+        "Something was scratching inside the last ore car. Pip found a list of names under the floorboards. They’re shipping them to the Cathedral.",
+      ],
+      [
+        40.83,
+        49.9,
+        "The last fire went out. For a moment, the entire mountain breathed. Then every clock in Ironheart began to strike thirteen.",
+      ],
+      [
+        50.13,
+        59.2,
+        "The old mail skiff needs a patch. Get me silk from the falls, then get that owl off the flight path.",
+      ],
+      [
+        59.43,
+        66.6,
+        "She floats! Take the pilot’s star. It earns extra experience. Next mail run’s for the Emberlands.",
+      ],
+      [
+        66.83,
+        72.5,
+        "My boy stamped his name into that hammer. Can you read it?",
+      ],
+      [72.73, 77.2, "Aye. If I say it every morning, it stays."],
+      [77.43, 81.9, "Good. Leave the rust. Those little dents are his."],
+    ],
+    rival: [
+      [
+        0.03,
+        10.3,
+        "I’ll trade you this brass key for a sack of bread. Proper bread, mind you. The last one had a weevil with a family.",
+      ],
+      [
+        10.53,
+        16.2,
+        "Take the key. And mind the waterfall. The stag there collects debts.",
+      ],
+    ],
+    rain: [
+      [
+        0.03,
+        8.7,
+        "The brass key fits a lock cut into the cliff. Behind the spray, antlers catch a strip of silver sailcloth.",
+      ],
+      [
+        8.93,
+        17.6,
+        "A scrap of sky silk. The mark on the edge belongs to a ship that went down in the clouds.",
+      ],
+    ],
+    yrsa: [
+      [
+        0.03,
+        11.8,
+        "Your mother paid the ferryman with a memory. Yours. I stitched your name into this coat before you forgot it. See the crooked A? You insisted on helping.",
+      ],
+    ],
+    svala: [
+      [
+        0.03,
+        12.6,
+        "I watched Sigrun cross the bridge barefoot with you in her arms. She left a flame at this end. It’s been waiting nineteen winters for you to pick it up.",
+      ],
+      [
+        12.83,
+        24.2,
+        "I swore I’d put an arrow through the first thing that opened that door. Good thing I recognised your terrible footwork. You’ve got your mother’s left knee.",
+      ],
+      [24.43, 28.9, "Your left knee still turns in. Want a lesson?"],
+      [29.13, 33.6, "Feet apart. Good. Now try to knock me down."],
+      [33.83, 37.5, "A race, then. Last one home cooks."],
+    ],
+    sigrun: [
+      [
+        0.03,
+        12.2,
+        "The man in the raven mask writes names into the ledger. You put mine there to find me. He’s been trying to teach you to write yours ever since.",
+      ],
+      [
+        12.43,
+        25.0,
+        "You used to sleep with your fist round my braid. For years I woke up holding my own hair. Come here, little star. For one minute, let the dead wait.",
+      ],
+      [25.23, 30.5, "She whistles a tune I knew before I knew my name."],
+      [30.73, 36.0, "You were trying to whistle. All I could hear was wind."],
+      [36.23, 39.9, "Tomorrow, then. We'll make a new one."],
+    ],
+    west: [
+      [
+        0.03,
+        13.0,
+        "Spring at last. The ferryman’s been sailing all week without a single passenger. I know a place where the river goes under the trees. And yes, I know who lives there.",
+      ],
+      [
+        13.23,
+        25.0,
+        "I used to carry his ledger. Every name I crossed out bought me another day in the sun. Then I saw Finn’s name. Alice… I stole the book.",
+      ],
+      [
+        25.23,
+        34.7,
+        "Those furnaces run on names. The first one I heard was my own. Alice, put the fires out before they finish reading.",
+      ],
+      [
+        34.93,
+        45.9,
+        "The river’s moving again. A brass diving bell just surfaced with a message etched into the glass. “Don’t follow the lights.” Naturally, Alice has already packed.",
+      ],
+      [
+        46.13,
+        56.0,
+        "That brass bell from Ironheart? It’s knocking. Two taps, then silence. That’s the signal to haul somebody up. Alice… the bell is empty.",
+      ],
+      [
+        56.23,
+        62.6,
+        "Alice… I can’t. Someone’s still writing in it. And it’s my name this time.",
+      ],
+    ],
+    deep: [
+      [
+        0.03,
+        8.4,
+        "Under the crab’s shell Alice finds a knotted rope. Two tugs. She pulls back twice. Far below, someone answers.",
+      ],
+      [
+        8.63,
+        18.9,
+        "The last chord fades. A girl’s voice comes through the pipe. “When you reach the bottom, shut your eyes. It knows who you miss.”",
+      ],
+      [
+        19.13,
+        31.3,
+        "Alice cuts the nets. One by one, little hands close around the rope. Pip counts every name home. There’s one left in the ledger, in Alice’s own handwriting. Mother.",
+      ],
+      [
+        31.53,
+        41.0,
+        "One name left in the ledger. Mother. Look, Alice. There’s gold thread running out of the ink. It’s pointing to the mountains.",
+      ],
+      [
+        41.23,
+        52.3,
+        "The bell washed up with a page from the ledger. Your handwriting. Just one word. Mother. That gold thread in the paper leads to the mountains.",
+      ],
+    ],
+    enemy0: [
+      [0.03, 5.7, "The river feeds my pack. I will not let your boats pass."],
+    ],
+    enemy1: [
+      [
+        0.03,
+        5.3,
+        "Every toll they paid put another iron nail through my roots.",
+      ],
+    ],
+    enemy2: [[0.03, 4.9, "Ask the raven who entered those names in my book."]],
+    enemy3: [
+      [
+        0.03,
+        5.7,
+        "You’ve cost me a fortune, Valkyrie. I’ll take the balance in feathers!",
+      ],
+    ],
+    enemy4: [
+      [0.03, 5.3, "Every flame is a memory. Which one would you let die?"],
+    ],
+    enemy5: [[0.03, 4.1, "My clock has no hands. It has fists."]],
+    enemy6: [
+      [
+        0.03,
+        7.2,
+        "My divers cut that rope to keep you safe. Now you’ll have to go through me.",
+      ],
+    ],
+    enemy7: [
+      [
+        0.03,
+        6.8,
+        "I sang the children to sleep. If they wake, so will the mouth beneath us.",
+      ],
+    ],
+    enemy8: [
+      [
+        0.03,
+        6.4,
+        "Your mother followed the lights too, Alice. Would you like to hear her voice?",
+      ],
+    ],
+    enemy9: [
+      [
+        0.03,
+        9.5,
+        "I know every step your mother took. I followed her all the way to the water. Jump my charge if you can.",
+      ],
+    ],
+    enemy10: [
+      [
+        0.03,
+        8.0,
+        "I kept her fire alive through nineteen winters. Fly under my feathers and prove you can carry it.",
+      ],
+    ],
+    enemy11: [
+      [
+        0.03,
+        9.1,
+        "I offered her a kingdom. She chose a little girl with a wooden sword. Shall we see what that cost her?",
+      ],
+    ],
+    fjord0: [
+      [
+        0.03,
+        6.4,
+        "I've buried a hundred blades beneath this tree. Yours will take root beside them.",
+      ],
+    ],
+    fjord1: [
+      [
+        0.03,
+        5.3,
+        "Little bird, the sea has teeth. Come closer and count them.",
+      ],
+    ],
+    fjord2: [
+      [
+        0.03,
+        7.6,
+        "Your brother left an ember in my keeping. I'll see you burn before I let it go.",
+      ],
+    ],
+  };
+  // Compressed banks are cached by the browser. Keep only four decoded banks.
+  const readings = new Map();
+  function requestBank(bank) {
+    if (
+      !audioCtx ||
+      !bank?.startsWith("voices/") ||
+      samples[bank] ||
+      readings.has(bank)
+    )
+      return;
+    readings.set(bank, true);
+    fetch("audio/" + bank + ".mp3")
+      .then((r) => {
+        if (!r.ok) throw Error("No voice bank");
+        return r.arrayBuffer();
+      })
+      .then((b) => audioCtx.decodeAudioData(b))
+      .then((buffer) => {
+        samples[bank] = buffer;
+        const cached = Object.keys(samples).filter((k) =>
+          k.startsWith("voices/"),
+        );
+        while (cached.length > 4) {
+          const key = cached.shift();
+          if (key === speech?.bank) cached.push(key);
+          else delete samples[key];
+        }
+      })
+      .catch(() => {})
+      .finally(() => readings.delete(bank));
+  }
+  function cue(key, role = -1) {
+    const [bank, index] = key.split("/");
+    const [a, b, line] = recordings[bank][index];
+    return [a, b, line, "voices/" + bank, role];
+  }
+  function readLine(key, role = -1) {
+    silence();
+    const [a, b, line, bank] = cue(key, role);
+    speech = { id: 100, a, b, line, bank, role, elapsed: 0, wait: 0 };
+    requestBank(bank);
+  }
+  function spokenPart(line) {
+    for (const [bank, lines] of Object.entries(recordings)) {
+      const idx = lines.findIndex(([, , words]) => line.startsWith(words));
+      if (idx >= 0) return bank + "/" + idx;
+    }
+  }
+  const travelScreens = ["map", "continent", "east", "sea", "home"];
+  const bonds = [
+    [
+      "Pip",
+      9,
+      "pip/9",
+      "The black ledger",
+      () => true,
+      "",
+      ["Keep the book. I trust you.", "One extra rescue per level"],
+      ["I'll carry it from here.", "Start with 15 more fury"],
+    ],
+    [
+      "Liv",
+      -1,
+      "liv/4",
+      "The evening bell",
+      () => hasRelic(3),
+      "Clear Rootfall Hollow.",
+      ["Ring it for every boat.", "Start with 10 more fury"],
+      ["Just sit with me.", "Recover 1 more spirit per second"],
+    ],
+    [
+      "Runa",
+      0,
+      "runa/4",
+      "The last loaf",
+      () => D.jobs[0] === 2,
+      "Return the flour to Runa in Mossbell.",
+      ["Save it for the ferryman.", "Gain 2 extra coins per boss"],
+      ["Stay. We'll share it.", "Gain one heart"],
+    ],
+    [
+      "Brokk",
+      3,
+      "brokk/7",
+      "His son's hammer",
+      () => E.done > 0,
+      "Clear Cinderrail Mines.",
+      ["Read it with me.", "Gain 10 maximum spirit"],
+      ["I can feel the letters.", "Guard lasts 0.3 seconds longer"],
+    ],
+    [
+      "Svala",
+      18,
+      "svala/2",
+      "A friendly wager",
+      () => D.line.done > 0,
+      "Rescue Svala and clear the Hearth.",
+      ["Show me how you stand.", "Perfect guard window +0.1 seconds"],
+      ["Race you to the gate.", "Dash recovers 15% faster"],
+    ],
+    [
+      "Sigrun",
+      16,
+      "sigrun/2",
+      "A borrowed winter",
+      () => D.line.done === 3,
+      "Finish the Bloodlines chapter.",
+      ["What did I sound like?", "Gain 15 maximum spirit"],
+      ["Can we make a new tune?", "Pip restores one extra heart"],
+    ],
+  ];
+  const bond = (i, n) => D.bonds[i] === n;
+  let campFrom,
+    friend = 0,
+    reply = 0;
+  function campButton() {
+    panel(7, 52, 104, 19);
+    const fresh = bonds.some((b, i) => b[4]() && !D.bonds[i]);
+    text("T • BONDS" + (fresh ? "  ✦" : ""), 59, 65, 10, fresh ? gold : cyan);
+  }
+  function bondLine() {
+    const key = bonds[friend][2],
+      [bank, index] = key.split("/");
+    return bank + "/" + (+index + (D.bonds[friend] || 0));
+  }
+  function sit(i) {
+    silence();
+    friend = (i + bonds.length) % bonds.length;
+    reply = 0;
+    if (bonds[friend][4]()) readLine(bondLine());
+  }
+  function answer() {
+    if (!bonds[friend][4]()) return;
+    if (!D.bonds[friend]) {
+      D.bonds[friend] = reply + 1;
+      saveRPG();
+      playCheckpointSFX();
+    }
+    if (friend === 0) {
+      readLine("star/" + (9 + D.bonds[0]));
+      pendingLines.push(bondLine());
+    } else readLine(bondLine());
+  }
+  function campKeys(ok) {
+    if (state !== "camp") {
+      if (!travelScreens.includes(state) || !hit("camp")) return false;
+      campFrom = state;
+      state = "camp";
+      const next = bonds.findIndex((b, i) => b[4]() && !D.bonds[i]);
+      sit(next < 0 ? 0 : next);
+      return true;
+    }
+    if (hit("pause") || hit("camp")) {
+      silence();
+      state = campFrom;
+    } else if (hit("down") || hit("up")) sit(friend + (hit("down") ? 1 : -1));
+    else if (hit("right") || hit("left")) reply = 1 - reply;
+    else if (ok) answer();
+    return true;
+  }
+  function campTap(x, y) {
+    if (
+      travelScreens.includes(state) &&
+      x >= 7 &&
+      x <= 111 &&
+      y >= 52 &&
+      y <= 71
+    ) {
+      press("camp");
+      down.delete("camp");
+      return true;
+    }
+    if (state !== "camp") return false;
+    if (y < 33 && x > 382) {
+      silence();
+      state = campFrom;
+    } else if (x < 126 && y >= 38 && y < 254) sit(Math.floor((y - 38) / 36));
+    else if (x >= 130 && y >= 158 && y < 238 && !D.bonds[friend])
+      reply = Number(y >= 198);
+    else if (x >= 130 && y >= 238) answer();
+    else if (x >= 130 && y < 158) sit(friend);
+    return true;
+  }
+  function drawCamp() {
+    g.drawImage(wood, 0, 0, W, H);
+    rect(0, 0, W, H, "#090f26cb");
+    text("By the fire", 15, 23, 19, gold, "left", "Georgia");
+    text("↑ ↓ FRIEND     ◀ ▶ REPLY", 253, 21, 10, cyan);
+    panel(387, 5, 85, 23);
+    text("ESC • BACK", 429, 20, 10);
+    bonds.forEach(([name, , , , open], i) => {
+      const y = 38 + i * 36;
+      if (friend === i) panel(6, y, 116, 32);
+      else rect(6, y, 116, 32, "#10142edb");
+      gem(20, y + 16, 4, D.bonds[i] ? cyan : open() ? gold : "#615978");
+      text(
+        open() ? name : "???",
+        34,
+        y + 21,
+        12,
+        friend === i ? gold : white,
+        "left",
+      );
+      if (open() && !D.bonds[i]) text("!", 110, y + 20, 12, gold);
+    });
+    const [name, i, , title, open, hint] = bonds[friend],
+      choice = D.bonds[friend];
+    panel(129, 38, 344, 114);
+    if (!open()) {
+      text("Paths yet to cross", 301, 83, 16, gold, "center", "Georgia");
+      printLines(hint, 155, 112, 291, 11);
+      return;
+    }
+    const aliceTalking = speech?.bank === "voices/star";
+    if (aliceTalking) face(137, 46, 96, 0);
+    else if (i === -1 || i === 9) actor(i === -1 ? 3 : 4, 137, 46, 96);
+    else if (i >= 16) sprite(kindred, i - 4, 185, 143, 96);
+    else portraitW(i, 137, 46, 96);
+    text(title, 241, 60, 15, gold, "left", "Georgia");
+    printLines(
+      aliceTalking ? speech.line : cue(bondLine())[2],
+      241,
+      81,
+      218,
+      11,
+    );
+    text(
+      aliceTalking
+        ? "ALICE"
+        : name.toUpperCase() + (choice ? "  •  BONDED" : "  •  LISTEN"),
+      241,
+      141,
+      9,
+      cyan,
+      "left",
+    );
+    for (let j = 0; j < 2; j++) {
+      if (choice && choice !== j + 1) continue;
+      const y = choice ? 176 : 158 + 40 * j,
+        active = choice || j === reply;
+      rect(131, y, 340, 37, active ? "#34416a" : "#131934");
+      rect(131, y, 3, 37, active ? gold : ink);
+      text(
+        bonds[friend][6 + j][0],
+        144,
+        y + 15,
+        11,
+        active ? gold : white,
+        "left",
+      );
+      text(bonds[friend][6 + j][1], 144, y + 30, 10, cyan, "left");
+    }
+    text(
+      choice ? "ENTER / TAP • REPLAY" : "ENTER / TAP • KEEP THIS CHOICE",
+      300,
+      254,
+      10,
+      gold,
+    );
+  }
+  // Wait for a quiet stretch so dialogue never interrupts a warning or a boss.
+  const travelTalk = new Set();
+  function banter() {
+    if (speech || time < 4 || ride || chamber || guardian?.active || p.hp <= 2)
+      return;
+    const zone = region < 0 ? 0 : 1 + Math.floor(region / 3);
+    const key = zone + "-" + (zone < 2 ? D.bonds[1 - zone] || 0 : 0);
+    if (travelTalk.has(key)) return;
+    let pair;
+    if (zone === 0) {
+      if (!D.bonds[1] && !p.vault) return;
+      pair = [
+        bond(1, 1) ? 8 : bond(1, 2) ? 9 : 7,
+        bond(1, 1) ? 13 : bond(1, 2) ? 5 : "star/5",
+      ];
+    } else if (zone === 1)
+      pair = [
+        bond(0, 1) ? 6 : bond(0, 2) ? 5 : 0,
+        bond(0, 1) ? "star/10" : bond(0, 2) ? "star/11" : "star/9",
+      ];
+    else if (zone === 2) pair = [2, "star/6"];
+    else if (zone === 3) pair = [3, "star/7"];
+    else if (region >= 10) pair = [4, "star/8"];
+    if (!pair) return;
+    travelTalk.add(key);
+    speak("feathers/" + pair[0]);
+    speak(pair[1]);
+  }
+
   function lineFor(id) {
+    if (typeof id === "string") {
+      if (id.startsWith("fjord")) return cue(id, 6 + Number(id[5]));
+      return cue(id, id.startsWith("star") ? -1 : 4);
+    }
     if (id < 20) return [...dialogue[id], "alice", -1];
     const role = Math.floor((id - 20) / 10),
       i = id % 10;
-    if (role === 3 || role === 4) return [0, 4, cast[role][1][i], null, role];
+    if (role === 3 || role === 4)
+      return cue((role === 3 ? "liv/" : "pip/") + i, role);
     return [i * 6, (i + 1) * 6 - 0.025, cast[role][1][i], "cast" + role, role];
   }
   function actor(i, x, y, size) {
@@ -742,7 +1461,9 @@
     shots = [];
     p.inv = 1;
     sequence =
-      stage === 2 ? [60 + 4, 70, 71, 72, 12] : [keyOf(4, [2, 3, 0, 1][stage])];
+      stage === 2
+        ? [60 + 4, 70, 71, 72, 12]
+        : [keyOf(4, [2, 3, 0, 1][stage]), "fjord" + [1, 2, 0, 0][stage] + "/0"];
     advanceScene();
   }
   function advanceScene() {
@@ -765,7 +1486,7 @@
   }
   function cinematic() {
     const i = speech?.role ?? -1,
-      sp = i < 0 ? "Alice" : cast[i][0];
+      sp = i < 0 ? "Alice" : i >= 6 ? guardians[stage] : cast[i][0];
     scene();
     rect(0, 0, W, H, "#090923cc");
     const enemy = [7, 8, 5, 6][stage];
@@ -813,7 +1534,7 @@
       once(66);
     if (p.hp > 0 && p.hp <= 2 && pip.aid) {
       pip.aid--;
-      p.hp = Math.min(maxHP(), p.hp + (pair(3) ? 3 : 2));
+      p.hp = Math.min(maxHP(), p.hp + (pair(3) ? 3 : 2) + Number(bond(5, 2)));
       burst(p.x, p.y - 12, cyan);
       playHealSFX();
       once(65);
@@ -845,11 +1566,15 @@
   function speak(id, priority = false) {
     if (priority) silence();
     if (speech) {
-      if ((id < 15 || id >= 20) && !pendingLines.includes(id))
+      if (
+        (typeof id === "string" || id < 15 || id >= 20) &&
+        !pendingLines.includes(id)
+      )
         pendingLines.push(id);
       return;
     }
     const [a, b, line, bank, role] = lineFor(id);
+    requestBank(bank);
     speech = { id, a, b, line, bank, role, elapsed: 0, wait: 0 };
     mixKey = "";
   }
@@ -875,7 +1600,14 @@
   function progressVoice(dt) {
     let s = speech;
     if (!s) return;
-    if (s.bank && audioCtx && !samples[s.bank] && !muted && s.wait < 2) {
+    if (s.wait >= 4 && !samples[s.bank]) s.bank = null;
+    if (
+      s.bank &&
+      audioCtx &&
+      !samples[s.bank] &&
+      !muted &&
+      s.wait < (s.bank.startsWith("voices/") ? 4 : 2)
+    ) {
       s.wait += dt;
       return;
     }
@@ -1159,6 +1891,7 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyT: "camp",
     KeyJ: "home",
     KeyL: "runes",
     Digit1: "spell0",
@@ -1287,6 +2020,7 @@
       down.delete(key);
       return;
     }
+    if (campTap(x, y)) return;
     if (eTap(x, y)) return;
     if (seaTap(x, y)) return;
     if (emberTap(x, y)) return;
@@ -1456,6 +2190,7 @@
     "+1 heart",
   ];
   let heroData = {
+    bonds: [],
     line: { done: 0, story: false, swift: false },
     sea: { done: 0, story: false },
     ember: { story: false, ore: [0, 0, 0], edges: [], mail: [], done: 0 },
@@ -2596,7 +3331,7 @@
   function diveFromBell() {
     if (dive > sea.done) return flash("Clear " + towns[dive + 5] + " first");
     conversation(
-      9,
+      20,
       "Alice • " + towns[6 + dive],
       diveLines[dive],
       () => level(3, dive + 6),
@@ -4458,11 +5193,15 @@
     Number(E.mail.includes(D.armour)) +
     ({ 9: 2, 12: 3, 13: 2, 26: 2 }[D.armour] || 0);
   const spiritMax = () =>
-    100 + 40 * Number(learned(15)) + 30 * Number(D.armour === 14);
+    100 +
+    10 * Number(bond(3, 1)) +
+    15 * Number(bond(5, 1)) +
+    40 * Number(learned(15)) +
+    30 * Number(D.armour === 14);
   function newBattle() {
     battle = {
       mana: spiritMax(),
-      fury: 0,
+      fury: 15 * Number(bond(0, 2)) + 10 * Number(bond(1, 1)),
       cool: [0, 0, 0, 0],
       dawn: 0,
       cd: [0, 0, 0],
@@ -4874,12 +5613,13 @@
     battle.cd[i] =
       [3.6, learned(12) ? 1.2 : 2.2, 5][i] * (D.armour === 14 ? 0.75 : 1);
     if (i === 0) {
-      battle.guard = learned(1) ? 1.9 : 1.2;
-      battle.perfect = learned(2) ? 0.52 : 0.3;
+      battle.guard = (learned(1) ? 1.9 : 1.2) + (bond(3, 2) ? 0.3 : 0);
+      battle.perfect = (learned(2) ? 0.52 : 0.3) + (bond(4, 1) ? 0.1 : 0);
       battle.blocked = false;
       sweep(350, 820, 0.28, 0.23);
     }
     if (i === 1) {
+      if (bond(4, 2)) battle.cd[i] *= 0.85;
       battle.dash = learned(8) ? 0.255 : 0.17;
       battle.dir = held("left") ? -1 : held("right") ? 1 : p.d;
       p.d = battle.dir;
@@ -4902,6 +5642,7 @@
     spirit(
       dt *
         (8 +
+          Number(bond(1, 2)) +
           D.stats[2] +
           4 * Number(learned(15)) +
           6 * Number(D.armour === 11)),
@@ -5171,7 +5912,9 @@
     kinChat = state === "home";
     seaChat = state === "sea";
     eastChat = state === "east";
-    dialog = { i, title, line, next, action };
+    const key = spokenPart(line);
+    if (key) readLine(key);
+    dialog = { i, title, line, next, action, key };
     state = "chat";
   }
   function paintChat() {
@@ -5192,6 +5935,7 @@
     else portraitW(dialog.i, 22, 122, 114);
     text(dialog.title, 149, 134, 15, gold, "left", "Georgia");
     printLines(dialog.line, 149, 154, 304, 10);
+    if (dialog.key) text("V • Replay", 76, 246, 9, gold);
     text("ENTER / TAP • " + dialog.action, 450, 245, 10, cyan, "right");
   }
   function continent() {
@@ -5588,8 +6332,12 @@
     playNote(660, 0.08);
   }
   function woodKeys(ok, dt) {
+    if (campKeys(ok)) return true;
     if (state === "chat") {
-      if (ok || hit("pause")) dialog.next();
+      if (ok || hit("pause")) {
+        silence();
+        dialog.next();
+      } else if (hit("voice") && dialog.key) readLine(dialog.key);
       return true;
     }
     const h = Number(hit("right")) - Number(hit("left")),
@@ -5943,7 +6691,7 @@
     pip = {
       x: p.x,
       y: p.y - 40,
-      aid: 1 + Number(echoes.has(2)) + Number(wear(5)),
+      aid: 1 + Number(echoes.has(2)) + Number(wear(5)) + Number(bond(0, 1)),
     };
     drop = null;
     claim = false;
@@ -6957,7 +7705,7 @@
     pip = {
       x: p.x,
       y: p.y - 40,
-      aid: 1 + Number(echoes.has(2)) + Number(wear(5)),
+      aid: 1 + Number(echoes.has(2)) + Number(wear(5)) + Number(bond(0, 1)),
     };
     drop = null;
     claim = false;
@@ -7047,7 +7795,7 @@
     if (e.hp <= 0) {
       stars += 5;
       if (learned(17)) spirit(12);
-      earn(e.boss ? 40 : 7, e.boss ? 18 : 3);
+      earn(e.boss ? 40 : 7, e.boss ? 18 + 2 * Number(bond(2, 1)) : 3);
       burst(e.x, e.y - 14, cyan, 18);
       if (e.boss) {
         drop = { ...gate };
@@ -8320,6 +9068,7 @@
     else meet();
     if (state !== "play") return;
     if (region < 0 && !chamber && stage === 3 && p.y > 12 * T) once(5);
+    banter();
 
     if (
       !speech &&
@@ -9468,7 +10217,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("BLOODLINES   •   R7E", 0, 256, 8, "#e2d4b8");
+    text("LIVING CHARACTERS   •   R8A", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -9480,13 +10229,20 @@
       drawEast();
       bellButton();
       homeButton();
+      campButton();
       return;
     }
     if (state === "runes") return drawGrimoire();
-    if (state === "home") return paintHome();
+    if (state === "camp") return drawCamp();
+    if (state === "home") {
+      paintHome();
+      campButton();
+      return;
+    }
     if (state === "sea") {
       drawSea();
       homeButton();
+      campButton();
       return;
     }
     if (state === "lock") return drawLock();
@@ -9515,6 +10271,7 @@
       emberButton();
       bellButton();
       homeButton();
+      campButton();
       return;
     }
     if (state === "letter") {
@@ -9546,6 +10303,7 @@
       emberButton();
       bellButton();
       homeButton();
+      campButton();
       return;
     }
     if (state === "chart") {
