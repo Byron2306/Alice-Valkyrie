@@ -259,7 +259,8 @@
     D.stats[3] +
     2 * Number(wear(1)) +
     lifeBonus() +
-    Number(bond(2, 2));
+    Number(bond(2, 2)) +
+    Number(charter(1, 0));
   const keyOf = (n, i) => 20 + n * 10 + i;
   const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
   const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
@@ -800,6 +801,14 @@
     friend = 0,
     reply = 0;
   function campButton() {
+    panel(119, 52, 110, 19);
+    text(
+      "O • SHORES" + (civic.jobs.some((_, i) => jobReady(i)) ? " !" : ""),
+      174,
+      65,
+      10,
+      gold,
+    );
     panel(7, 52, 104, 19);
     const fresh = bonds.some((b, i) => b[4]() && !D.bonds[i]);
     text("T • BONDS" + (fresh ? "  ✦" : ""), 59, 65, 10, fresh ? gold : cyan);
@@ -830,10 +839,7 @@
   function campKeys(ok) {
     if (state !== "camp") {
       if (!travelScreens.includes(state) || !hit("camp")) return false;
-      campFrom = state;
-      state = "camp";
-      const next = bonds.findIndex((b, i) => b[4]() && !D.bonds[i]);
-      sit(next < 0 ? 0 : next);
+      campKeysFromRoad();
       return true;
     }
     if (hit("pause") || hit("camp")) {
@@ -1534,7 +1540,10 @@
       once(66);
     if (p.hp > 0 && p.hp <= 2 && pip.aid) {
       pip.aid--;
-      p.hp = Math.min(maxHP(), p.hp + (pair(3) ? 3 : 2) + Number(bond(5, 2)));
+      p.hp = Math.min(
+        maxHP(),
+        p.hp + (pair(3) ? 3 : 2) + Number(bond(5, 2)) + Number(charter(4, 1)),
+      );
       burst(p.x, p.y - 12, cyan);
       playHealSFX();
       once(65);
@@ -1593,6 +1602,7 @@
   function finishIntro() {
     silence();
     overworld(true);
+    openRoads();
     try {
       localStorage.setItem("alice-knocks", "heard");
     } catch {}
@@ -1777,7 +1787,8 @@
         stage === 1 ||
         p.y > 22 * T ||
         (stage === 3 && p.y > 12 * T));
-    const opening = ["title", "intro", "map"].includes(state) && !themeFailed;
+    const opening =
+      ["title", "intro", "map", "roads"].includes(state) && !themeFailed;
     const track = opening ? "starlight" : deep ? "deep" : "day";
     const key = track + state;
     if (key === mixKey) return;
@@ -1891,6 +1902,7 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    KeyO: "roads",
     KeyT: "camp",
     KeyJ: "home",
     KeyL: "runes",
@@ -2020,6 +2032,7 @@
       down.delete(key);
       return;
     }
+    if (worldTap(x, y)) return;
     if (campTap(x, y)) return;
     if (eTap(x, y)) return;
     if (seaTap(x, y)) return;
@@ -2191,6 +2204,13 @@
   ];
   let heroData = {
     bonds: [],
+    civic: {
+      day: 0,
+      rep: [0, 0, 0, 0, 0],
+      jobs: [null, null, null, null, null],
+      goods: [],
+      lastOre: -1,
+    },
     line: { done: 0, story: false, swift: false },
     sea: { done: 0, story: false },
     ember: { story: false, ore: [0, 0, 0], edges: [], mail: [], done: 0 },
@@ -2219,6 +2239,685 @@
   const D = heroData,
     wear = (i) => D.wear === i,
     needed = () => 35 + D.level * 15;
+  // R8B • The five ports. Only completed crossings advance the calendar.
+  // Jobs are indexed by their home port, even while Alice works overseas.
+  let roadArt,
+    streetArt,
+    courtArt,
+    portIndex = 0,
+    streetX = 240,
+    walkToX = 240,
+    streetDir = 1,
+    stall = 0,
+    shopRow = 0;
+  const ports = [
+    [
+      "Sunhaven",
+      "Fjords",
+      62,
+      112,
+      "Tor",
+      "The lamp is dark. Boats are waiting beyond the reef.",
+      "Tor lights the headland. The night ferry is running.",
+      "Finn’s old crew teach the children to sail.",
+      1,
+    ],
+    [
+      "Mossbell",
+      "Whisperwood",
+      169,
+      61,
+      "Runa",
+      "The mill is silent. Families queue for flour.",
+      "The wheel turns again. Runa opens the ovens.",
+      "Bread boats leave for every shore at dawn.",
+      2,
+    ],
+    [
+      "Ironheart",
+      "Emberlands",
+      394,
+      166,
+      "Brokk",
+      "Cold chimneys. Nobody dares ring the shift bell.",
+      "The foundry takes on its first apprentices.",
+      "A new mail skiff slides off Brokk’s rails.",
+      3,
+    ],
+    [
+      "Pearl Quay",
+      "The Depths",
+      197,
+      208,
+      "Eir",
+      "The diving crews are still missing bells.",
+      "A salvage crew opens the old pressure gate.",
+      "The rescued choir sings through the copper pipes.",
+      0,
+    ],
+    [
+      "Highcourt",
+      "Bloodlines",
+      378,
+      57,
+      "Svala",
+      "Snow lies deep across the road to the palace.",
+      "Svala has opened the shelter for lost travellers.",
+      "Every window burns gold for the returning exiles.",
+      4,
+    ],
+  ];
+  const traffic = [0, 1, 4, 2, 3],
+    counterX = [77, 240, 403];
+  const letters = [
+    [
+      "The night boat has only one lamp. I need oil before the fog rolls in.",
+      "Something on the cliffs is hunting my lookouts.",
+      "Runa keeps losing her way in the mist. Take my spare compass.",
+      "A chain has fouled the harbour mouth again.",
+    ],
+    [
+      "Six empty bowls at the mill. Help me stretch the flour.",
+      "Keep the orchard safe until the last apple falls.",
+      "The miners sent iron for our ovens. Send bread back.",
+      "The wheel cannot turn with that brute upstream.",
+    ],
+    [
+      "One more plate and this skiff will float.",
+      "Nobody works alone on the night shift. Take a patrol.",
+      "The divers have no way to call for help. Carry this bell.",
+      "The foreman locked the lift with my people inside.",
+    ],
+    [
+      "There are still tools scattered across the seabed.",
+      "Nothing gets through while the reef hunters circle.",
+      "Svala wants pearls to mark the names of the missing.",
+      "The sounding line is caught. Cut it free.",
+    ],
+    [
+      "We leave a light for every lost family.",
+      "Three sets of tracks lead away from the shelter.",
+      "Tor thinks we lost the crew. Take him their letter.",
+      "Help the last refugees cross before the pass freezes.",
+    ],
+  ];
+  const facilities = ["Market", "Notice board", "Region gate"];
+  const workNames = [
+    ["Lamp oil", "First watch", "A compass for Runa", "Break the blockade"],
+    [
+      "Flour on the wind",
+      "Orchard patrol",
+      "Bread for the miners",
+      "Clear the millrace",
+    ],
+    [
+      "Scrap for the keel",
+      "Furnace watch",
+      "A bell for the divers",
+      "The last shift",
+    ],
+    [
+      "Salvage rights",
+      "A quiet channel",
+      "Pearls for Svala",
+      "Free the sounding line",
+    ],
+    [
+      "Lights for the lost",
+      "Winter patrol",
+      "A letter to Tor",
+      "The queen’s road",
+    ],
+  ];
+  const stock = [
+    [
+      ["Storm flask", 36, 1, "Pip gets one extra rescue each level."],
+      ["Helmsman’s chart", 56, 8, "Begin each level with 12 fury."],
+    ],
+    [
+      ["Hearth loaf", 44, 7, "Gain one extra heart."],
+      ["Moonleaf", 62, 14, "Regenerate 2 more spirit each second."],
+    ],
+    [
+      ["Tempered hammer", 48, 5, "Gain 2 gold per ordinary enemy."],
+      ["Brass die", 64, 11, "Claim a brass cog on each level clear."],
+    ],
+    [
+      ["Pearl valve", 40, 11, "Gain 15 seconds of diving air."],
+      ["Tide shell", 60, 9, "Gain 15 maximum spirit."],
+    ],
+    [
+      ["Winged boots", 52, 15, "Dash cooldown is 10% shorter."],
+      ["Crown of light", 78, 6, "Pip heals one extra heart."],
+    ],
+  ];
+  const civic = D.civic;
+  const charter = (i, j) => civic.goods.includes(i * 2 + j);
+  const localRegion = () => (region < 0 ? 0 : 1 + Math.floor(region / 3));
+  const townRank = (i) =>
+    Math.min(
+      2,
+      Number([hasRelic(3), D.done, E.done, sea.done, line.done][i] > 0) +
+        civic.rep[i],
+    );
+  const fair = () => traffic[civic.day % 5];
+  const orderType = (i) => civic.rep[i] % 4;
+  const destination = (i) => (orderType(i) === 2 ? (i + 1) % 5 : i);
+  const quota = (i) => [6, 3, 1, 1][orderType(i)];
+  const activeJob = (i) => civic.jobs[i] !== null;
+  const jobReady = (i) => activeJob(i) && civic.jobs[i] >= quota(i);
+  function taskText(i) {
+    const target = ports[destination(i)];
+    return [
+      "Collect 6 trail items in " + target[1] + ".",
+      "Defeat 3 enemies in " + target[1] + ".",
+      "Visit the notice board in " + target[0] + ".",
+      "Defeat a guardian in " + target[1] + ".",
+    ][orderType(i)];
+  }
+  function countWork(type, i = localRegion()) {
+    if (!activeJob(i) || jobReady(i) || orderType(i) !== type) return;
+    civic.jobs[i]++;
+    saveRPG();
+    const msg = jobReady(i)
+      ? "Return to " + ports[i][0] + " • board"
+      : workNames[i][type] + " • " + civic.jobs[i] + "/" + quota(i);
+    if (state === "play") flash(msg);
+  }
+  function crossing() {
+    civic.day++;
+    if (charter(2, 1)) E.ore[2]++;
+    saveRPG();
+  }
+  function visitBoard() {
+    stall = 1;
+    state = "board";
+    for (let i = 0; i < 5; i++)
+      if (
+        orderType(i) === 2 &&
+        destination(i) === portIndex &&
+        activeJob(i) &&
+        !jobReady(i)
+      ) {
+        countWork(2, i);
+        flash("Delivered • return to " + ports[i][0]);
+      }
+  }
+  function signOrder() {
+    const i = portIndex;
+    if (!activeJob(i)) {
+      civic.jobs[i] = 0;
+      saveRPG();
+      playCheckpointSFX();
+      flash("Accepted • " + taskText(i));
+    } else if (jobReady(i)) {
+      const money = 25 + 5 * orderType(i);
+      civic.jobs[i] = null;
+      civic.rep[i]++;
+      earn(30, money);
+      playCollectSFX();
+      flash("Paid • 30 XP + " + money + " coins • new work posted");
+    } else flash(taskText(i));
+  }
+  function discount(i) {
+    return (
+      (fair() === i ? 20 : 0) +
+      (D.bonds[ports[i][8]] ? 10 : 0) +
+      Math.min(10, civic.rep[i] * 5)
+    );
+  }
+  function goodsPrice(i, j) {
+    const list = j === 2 ? 18 : stock[i][j][1];
+    return Math.ceil((list * (100 - discount(i))) / 100);
+  }
+  function trade() {
+    const i = portIndex,
+      j = shopRow,
+      cost = goodsPrice(i, j);
+    if (j !== 2 && charter(i, j)) return flash("Already equipped • permanent");
+    if (j === 2 && civic.lastOre === civic.day)
+      return flash("New shipment after your next level clear");
+    if (cost > D.coin) return flash("Need " + (cost - D.coin) + " more coins");
+    D.coin -= cost;
+    if (j === 2) {
+      E.ore[civic.day % 3]++;
+      civic.lastOre = civic.day;
+    } else civic.goods.push(i * 2 + j);
+    saveRPG();
+    playCollectSFX();
+    flash(j === 2 ? "Delivered to Brokk’s forge" : "Equipped • permanent");
+  }
+  function openRoads() {
+    if (state === "map") backStage = stage;
+    portIndex = travelScreens.indexOf(state);
+    if (portIndex < 0) portIndex = 0;
+    silence();
+    toastEnd = 0;
+    state = "roads";
+  }
+  function toRegion() {
+    silence();
+    toastEnd = 0;
+    stage = backStage;
+    [overworld, continent, eastMap, soundings, homelandMap][portIndex]();
+  }
+  function goTown() {
+    streetX = walkToX = 240;
+    streetDir = 1;
+    stall = 1;
+    state = "street";
+    toastEnd = 0;
+  }
+  function useDoor() {
+    if (stall === 0) {
+      shopRow = 0;
+      state = "market";
+    } else if (stall === 1) visitBoard();
+    else toRegion();
+  }
+  function roadBack() {
+    toastEnd = 0;
+    if (state === "roads") toRegion();
+    else if (state === "street") state = "roads";
+    else state = "street";
+  }
+  function campKeysFromRoad() {
+    silence();
+    campFrom = state;
+    state = "camp";
+    const next = bonds.findIndex((b, i) => b[4]() && !D.bonds[i]);
+    sit(next < 0 ? 0 : next);
+  }
+  function worldKeys(ok, dt) {
+    if (travelScreens.includes(state) && hit("roads")) {
+      openRoads();
+      return true;
+    }
+    if (!["roads", "street", "market", "board"].includes(state)) return false;
+    if (hit("pause") || hit("roads")) {
+      roadBack();
+      return true;
+    }
+    const d =
+      Number(hit("right") || hit("down")) - Number(hit("left") || hit("up"));
+    if (state === "roads") {
+      if (hit("camp")) {
+        campKeysFromRoad();
+        return true;
+      }
+      if (d) portIndex = traffic[(traffic.indexOf(portIndex) + d + 5) % 5];
+      if (hit("sword")) toRegion();
+      else if (ok) goTown();
+    } else if (state === "street") {
+      if (d) walkToX = counterX[clamp(counterX.indexOf(walkToX) + d, 0, 2)];
+      const dx = walkToX - streetX;
+      if (dx) streetDir = Math.sign(dx);
+      streetX += clamp(dx, -dt * 235, dt * 235);
+      stall = counterX.indexOf(streetX);
+      if (ok && stall >= 0) useDoor();
+    } else if (state === "market") {
+      if (d) shopRow = (shopRow + d + 3) % 3;
+      if (ok) trade();
+    } else if (ok) signOrder();
+    return true;
+  }
+  function worldTap(x, y) {
+    if (
+      travelScreens.includes(state) &&
+      y >= 52 &&
+      y <= 71 &&
+      x >= 119 &&
+      x <= 229
+    ) {
+      openRoads();
+      return true;
+    }
+    if (!["roads", "street", "market", "board"].includes(state)) return false;
+    if (y < 31 && x > 389) {
+      roadBack();
+      return true;
+    }
+    if (state === "roads") {
+      if (y < 30 && x >= 145 && x <= 228) campKeysFromRoad();
+      else if (y >= 233) {
+        if (x < 260) goTown();
+        else toRegion();
+      } else {
+        const i = ports.findIndex(
+          ([, , a, b]) => abs(x - a) < 53 && y > b - 36 && y < b + 19,
+        );
+        if (i === portIndex) goTown();
+        else if (i >= 0) portIndex = i;
+      }
+    } else if (state === "street") {
+      const i = clamp(Math.floor(x / 160), 0, 2);
+      if (stall === i && walkToX === streetX) useDoor();
+      else walkToX = counterX[i];
+    } else if (state === "market") {
+      if (y >= 75 && y < 204) shopRow = Math.floor((y - 75) / 43);
+      else if (y >= 214) trade();
+    } else if (y >= 214) signOrder();
+    return true;
+  }
+  function worldHeader(label, back) {
+    rect(0, 0, W, 29, "#081329eb");
+    text(label, 10, 19, 14, gold, "left", "Georgia");
+    text(
+      "Day " + (civic.day + 1) + "   •   " + D.coin + " gold",
+      375,
+      19,
+      10,
+      white,
+      "right",
+    );
+    panel(394, 3, 81, 22);
+    text(back, 434, 18, 10, cyan);
+  }
+  function drawRoads() {
+    g.drawImage(roadArt, 0, 0, W, H);
+    if (civic.day % 3 === 2) rect(0, 0, W, H, "#11194c56");
+    // The travelling fair follows the five roads. The mail boat follows the inlet.
+    const paths = [
+      [
+        [62, 112],
+        [98, 119],
+        [129, 82],
+        [169, 61],
+      ],
+      [
+        [169, 61],
+        [210, 71],
+        [264, 85],
+        [316, 90],
+        [378, 57],
+      ],
+      [
+        [378, 57],
+        [412, 87],
+        [432, 125],
+        [394, 166],
+      ],
+      [
+        [394, 166],
+        [338, 189],
+        [290, 202],
+        [197, 208],
+      ],
+      [
+        [197, 208],
+        [157, 171],
+        [124, 145],
+        [62, 112],
+      ],
+    ];
+    paths.forEach((points, i) => {
+      const active = traffic[i] === fair();
+      for (let k = 1; k < points.length; k++) {
+        const [x, y] = points[k - 1],
+          [a, b] = points[k];
+        const steps = Math.ceil(Math.hypot(a - x, b - y) / 7);
+        for (let j = 0; j < steps; j++) {
+          const p = (j + (active ? (clock * 1.5) % 1 : 0)) / steps;
+          const sx = x + (a - x) * p,
+            sy = y + (b - y) * p;
+          rect(sx - 1, sy - 1, 4, 4, "#1516338a");
+          rect(sx, sy, 2, 2, active ? gold : "#fff5d4ce");
+        }
+      }
+    });
+    const u = (clock * 0.12) % 1;
+    sprite(village, 0, 190 + 100 * u, 117 + 6 * Math.sin(clock * 2), 25);
+    const [, , a, b] = ports[fair()],
+      [, , c, d] = ports[traffic[(civic.day + 1) % 5]];
+    sprite(
+      village,
+      1,
+      a + (c - a) * u,
+      b + (d - b) * u - 24 - Math.sin(u * Math.PI) * 29,
+      32,
+      c > a ? 1 : -1,
+    );
+    ports.forEach(([name, , x, y], i) => {
+      const selected = i === portIndex;
+      if (selected) {
+        sprite(hero, 0, x, y - 2 + Math.sin(clock * 3) * 1.6, 38);
+        sparkle(x + 12, y - 27, 4, gold);
+      }
+      panel(x - 50, y, 100, 18);
+      text(name, x, y + 13, 10, selected ? gold : white);
+      if (activeJob(i)) text(jobReady(i) ? "!" : "•", x + 41, y + 13, 12, cyan);
+      if (
+        activeJob((i + 4) % 5) &&
+        orderType((i + 4) % 5) === 2 &&
+        !jobReady((i + 4) % 5)
+      )
+        sprite(spoils, 12, x + 35, y - 3, 23);
+      if (townRank(i)) gem(x - 42, y + 9, 3, townRank(i) === 2 ? gold : cyan);
+    });
+    worldHeader("The Five Shores", "ESC • MAP");
+    panel(145, 3, 82, 22);
+    text("T • BONDS", 186, 18, 10, gold);
+    rect(0, 233, W, 37, "#09122bf5");
+    text(
+      "◀ ▶  " +
+        ports[portIndex][1] +
+        "   •   Market day in " +
+        ports[fair()][0],
+      240,
+      245,
+      10,
+      white,
+    );
+    text("ENTER • Visit " + ports[portIndex][0], 122, 262, 11, gold);
+    text("X • Regional map", 362, 262, 11, cyan);
+  }
+  function drawStreet() {
+    const i = portIndex,
+      rank = townRank(i),
+      night = civic.day % 3 === 2;
+    if (i === 4) g.drawImage(courtArt, 0, 0, W, H);
+    else {
+      const w = streetArt.width / 2,
+        h = streetArt.height / 2;
+      g.drawImage(
+        streetArt,
+        (i % 2) * w + 4,
+        Math.floor(i / 2) * h + 5,
+        w - 8,
+        h - 10,
+        0,
+        0,
+        W,
+        H,
+      );
+    }
+    if (night) rect(0, 0, W, H, "#0a135b69");
+    for (let k = 0; k < 30; k++) {
+      const t = (k * 47 + clock * (i === 3 ? -16 : 12) + 27000) % 270;
+      rect(
+        (k * 67 + Math.sin(clock + k) * 6 + 480) % 480,
+        t,
+        2,
+        2,
+        i === 2 ? gold : "#f1ffff99",
+      );
+    }
+    if (rank >= 1) sprite(village, [2, 3, 7, 14, 13][i], 325, 210, 58);
+    if (rank >= 2) sprite(village, 15, 150, 212, 57);
+    if (fair() === i)
+      sprite(
+        village,
+        1,
+        360 + Math.sin(clock * 0.4) * 70,
+        94 + Math.cos(clock) * 3,
+        57,
+      );
+    for (let n = 0; n <= rank; n++) {
+      const t = clock * (0.35 + n * 0.05) + n * 2;
+      sprite(
+        village,
+        [9, 10, 8][n],
+        240 + Math.sin(t) * 198,
+        217 + 3 * n + abs(Math.sin(clock * 6)) * 2,
+        32 + n * 2,
+        Math.cos(t) > 0 ? 1 : -1,
+      );
+    }
+    sprite(village, 8, 42, 217, 49);
+    if (i === 4) sprite(kindred, 14, 282, 218, 48);
+    else sprite(village, [9, 9, 8, 9][i], 277, 217, 46);
+    sprite(village, 12, 442, 212, 62);
+    const moving = streetX !== walkToX;
+    rect(streetX - 14, 230, 28, 3, "#1b163b70");
+    sprite(
+      hero,
+      moving ? 4 + (Math.floor(clock * 10) % 8) : 0,
+      streetX,
+      234,
+      57,
+      streetDir,
+    );
+    worldHeader(
+      ports[i][0] + "   •   " + ["Dawn", "Daylight", "Dusk"][civic.day % 3],
+      "ESC • MAP",
+    );
+    rect(0, 29, W, 21, "#09152bd9");
+    text(ports[i][5 + rank], 240, 43, 10, white);
+    counterX.forEach((x, j) => {
+      panel(x - 54, 116, 108, 20);
+      text(
+        facilities[j] + (j === 1 && jobReady(i) ? " !" : ""),
+        x,
+        130,
+        11,
+        stall === j ? gold : white,
+      );
+    });
+    rect(0, 237, W, 33, "#081328ef");
+    text(
+      "◀ ▶ Walk   •   ENTER / TAP  " + (moving ? "…" : facilities[stall]),
+      240,
+      250,
+      10,
+      cyan,
+    );
+    text(
+      i === fair()
+        ? "Market day • 20% off   /   Clear a level to move the fleet"
+        : "Favour " + civic.rep[i] + "   •   Market day in " + ports[fair()][0],
+      240,
+      264,
+      9,
+      gold,
+    );
+  }
+  function drawServices() {
+    const i = portIndex;
+    drawStreet();
+    rect(0, 0, W, H, "#050d22bb");
+    rect(0, 238, W, 32, "#081328");
+    const buy = state === "market";
+    worldHeader(ports[i][0] + (buy ? " market" : " post"), "ESC • OUT");
+    panel(19, 36, 442, 202);
+    if (buy) {
+      const savings = discount(i);
+      text(
+        "Permanent gear   •   " +
+          (savings ? savings + "% off" : "Standard prices"),
+        240,
+        61,
+        12,
+        gold,
+      );
+      for (let j = 0; j < 3; j++) {
+        const [name, f, info] =
+          j === 2
+            ? [
+                metal[civic.day % 3],
+                5,
+                "One shipment per day • delivered to the forge",
+              ]
+            : [stock[i][j][0], stock[i][j][2], stock[i][j][3]];
+        const y = 75 + j * 43,
+          owned = j === 2 ? civic.day === civic.lastOre : charter(i, j);
+        rect(28, y, 424, 40, shopRow === j ? "#354268" : "#171831");
+        if (j === 2) emberIcon(civic.day % 3, 31, y + 1, 37);
+        else sprite(spoils, f, 50, y + 38, 38);
+        text(name, 75, y + 16, 12, shopRow === j ? gold : white, "left");
+        text(info, 75, y + 31, 10, white, "left");
+        text(
+          owned ? (j === 2 ? "SOLD" : "EQUIPPED") : goodsPrice(i, j) + " gold",
+          442,
+          y + 17,
+          10,
+          cyan,
+          "right",
+        );
+      }
+      text("↑ ↓ Choose    ENTER / TAP • Purchase", 240, 224, 11, gold);
+    } else {
+      const k = orderType(i),
+        who = ports[i][4];
+      if (i === 0) actor(0, 32, 50, 68);
+      else if (i === 4) sprite(kindred, 14, 66, 118, 68);
+      else if (i === 3) actor(2, 32, 50, 68);
+      else portraitW(i === 1 ? 0 : 3, 32, 50, 68);
+      text(
+        who + "   •   " + workNames[i][k],
+        113,
+        65,
+        14,
+        gold,
+        "left",
+        "Georgia",
+      );
+      printLines(letters[i][k], 113, 82, 328, 9);
+      text(
+        "30 XP  +  " + (25 + 5 * k) + " gold     •     Favour " + civic.rep[i],
+        113,
+        115,
+        10,
+        cyan,
+        "left",
+      );
+      rect(32, 131, 416, 1, "#a28a67");
+      text(taskText(i), 240, 149, 11, gold);
+      ports.forEach(([name], j) => {
+        const x = 73 + 83 * j;
+        text(name, x, 168, 9, white);
+        text(
+          !activeJob(j)
+            ? "—"
+            : jobReady(j)
+              ? "CLAIM"
+              : civic.jobs[j] + "/" + quota(j),
+          x,
+          185,
+          10,
+          cyan,
+        );
+      });
+      text(
+        jobReady(i)
+          ? "ENTER / TAP • Claim reward"
+          : activeJob(i)
+            ? "In progress • return when ready"
+            : "ENTER / TAP • Accept order",
+        240,
+        224,
+        11,
+        gold,
+      );
+    }
+    text(
+      clock < toastEnd ? toast : "ESC / TAP OUT • Back to the street",
+      240,
+      257,
+      10,
+      cyan,
+    );
+  }
+
   // The Emberlands use their own travel and crafting progress. R7B item IDs stay stable.
   let eastChat = false,
     emberMap,
@@ -3306,7 +4005,7 @@
     vents = [],
     mines = [],
     lock = null;
-  const airMax = () => (D.armour === 26 ? 60 : 30);
+  const airMax = () => (D.armour === 26 ? 60 : 30) + 15 * Number(charter(3, 0));
   function soundings() {
     if (state === "map") backStage = stage;
     region = -1;
@@ -5194,6 +5893,7 @@
     ({ 9: 2, 12: 3, 13: 2, 26: 2 }[D.armour] || 0);
   const spiritMax = () =>
     100 +
+    15 * Number(charter(3, 1)) +
     10 * Number(bond(3, 1)) +
     15 * Number(bond(5, 1)) +
     40 * Number(learned(15)) +
@@ -5201,7 +5901,10 @@
   function newBattle() {
     battle = {
       mana: spiritMax(),
-      fury: 15 * Number(bond(0, 2)) + 10 * Number(bond(1, 1)),
+      fury:
+        12 * Number(charter(0, 1)) +
+        15 * Number(bond(0, 2)) +
+        10 * Number(bond(1, 1)),
       cool: [0, 0, 0, 0],
       dawn: 0,
       cd: [0, 0, 0],
@@ -5620,6 +6323,7 @@
     }
     if (i === 1) {
       if (bond(4, 2)) battle.cd[i] *= 0.85;
+      if (charter(4, 0)) battle.cd[i] *= 0.9;
       battle.dash = learned(8) ? 0.255 : 0.17;
       battle.dir = held("left") ? -1 : held("right") ? 1 : p.d;
       p.d = battle.dir;
@@ -5642,6 +6346,7 @@
     spirit(
       dt *
         (8 +
+          2 * Number(charter(1, 1)) +
           Number(bond(1, 2)) +
           D.stats[2] +
           4 * Number(learned(15)) +
@@ -6332,6 +7037,7 @@
     playNote(660, 0.08);
   }
   function woodKeys(ok, dt) {
+    if (worldKeys(ok, dt)) return true;
     if (campKeys(ok)) return true;
     if (state === "chat") {
       if (ok || hit("pause")) {
@@ -6691,7 +7397,12 @@
     pip = {
       x: p.x,
       y: p.y - 40,
-      aid: 1 + Number(echoes.has(2)) + Number(wear(5)) + Number(bond(0, 1)),
+      aid:
+        1 +
+        Number(echoes.has(2)) +
+        Number(wear(5)) +
+        Number(bond(0, 1)) +
+        Number(charter(0, 0)),
     };
     drop = null;
     claim = false;
@@ -7705,7 +8416,12 @@
     pip = {
       x: p.x,
       y: p.y - 40,
-      aid: 1 + Number(echoes.has(2)) + Number(wear(5)) + Number(bond(0, 1)),
+      aid:
+        1 +
+        Number(echoes.has(2)) +
+        Number(wear(5)) +
+        Number(bond(0, 1)) +
+        Number(charter(0, 0)),
     };
     drop = null;
     claim = false;
@@ -7793,9 +8509,16 @@
     sample("hit", e.k === 3 ? 0.66 : 1.12, 1.55);
     playNote(e.hp > 0 ? 160 : 480, 0.1, "triangle");
     if (e.hp <= 0) {
+      if (!chamber) {
+        countWork(1);
+        if (e.boss) countWork(3);
+      }
       stars += 5;
       if (learned(17)) spirit(12);
-      earn(e.boss ? 40 : 7, e.boss ? 18 + 2 * Number(bond(2, 1)) : 3);
+      earn(
+        e.boss ? 40 : 7,
+        e.boss ? 18 + 2 * Number(bond(2, 1)) : 3 + 2 * Number(charter(2, 0)),
+      );
       burst(e.x, e.y - 14, cyan, 18);
       if (e.boss) {
         drop = { ...gate };
@@ -8166,6 +8889,7 @@
         if (a.k === "star") {
           stars++;
           if (!chamber) {
+            countWork(0);
             earn(1, 1);
             spirit(3);
           }
@@ -8973,7 +9697,10 @@
         seen = localStorage.getItem("alice-knocks") === "heard";
       } catch {}
       if (hit("voice") || (ok && !seen)) prologue();
-      else if (ok) overworld(true);
+      else if (ok) {
+        overworld(true);
+        openRoads();
+      }
       return;
     }
     if (state === "map") {
@@ -9095,6 +9822,7 @@
       abs(p.y - gate.y) < 42 &&
       unlocked()
     ) {
+      crossing();
       if (region >= 0) {
         if (region >= 9) homeEnd();
         else if (region >= 6) surfaceBell();
@@ -10217,7 +10945,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("LIVING CHARACTERS   •   R8A", 0, 256, 8, "#e2d4b8");
+    text("LIVING WORLD   •   R8B", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -10233,6 +10961,9 @@
       return;
     }
     if (state === "runes") return drawGrimoire();
+    if (state === "roads") return drawRoads();
+    if (state === "street") return drawStreet();
+    if (state === "market" || state === "board") return drawServices();
     if (state === "camp") return drawCamp();
     if (state === "home") {
       paintHome();
@@ -10430,6 +11161,9 @@
       "art/hallows.webp",
       "art/quest.webp",
       "art/archer.webp",
+      "art/roads.webp",
+      "art/streets.webp",
+      "art/highcourt.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -10477,6 +11211,9 @@
         hallows,
         questArt,
         archerArt,
+        roadArt,
+        streetArt,
+        courtArt,
       ] = images;
       requestAnimationFrame(loop);
     })
