@@ -49,8 +49,8 @@ function leap(x){go(x,'vault',45)}
 level(3);
 if(!combatEnabled){spikes=[];foes=[]}
 descend(19.5,17);go(4);leap(2);assert.equal(p.runes,1);
-descend(26.5,25);go(33);leap(39);go(41);leap(43);assert.equal(p.runes,2);
-go(37);leap(32);descend(14.5,33);descend(23.5,41);descend(35.5,49);
+descend(26.5,30);go(33);leap(39);go(41);leap(43);assert.equal(p.runes,2);
+go(37);leap(32);descend(14.5,38);descend(23.5,51);descend(35.5,59);
 go(31);leap(26);leap(23);assert.equal(p.runes,3);
 go(27);leap(32);go(39);tick('up');tick();assert(abs(p.y-240)<1);
 fightGuardian();go(44.5);assert.equal(state,'win');console.log(names[3],'all seals, door and exit OK');
@@ -60,10 +60,10 @@ for(let n=0;n<3;n++){
  for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),'blocked chain '+n+' '+r.x/24)
  if (!combatEnabled) {foes=[];spikes=[];}
   
- descend(8,28);
- if(n===0){descend(16,35);descend(29,42);go(30);leap(35);descend(37,49);go(35);/* east wall, climb back */up(37,42);go(35);leap(30);up(29,35);go(13);leap(8);descend(5,42);descend(13,49);go(12);leap(18);descend(25,56);go(21);leap(19)}
- if(n===1){descend(4,35);go(10);leap(16);descend(19,42);go(21);leap(27);descend(31,49);go(31);leap(37);descend(39,56);go(34);leap(31)}
- if(n===2){descend(20,35);go(25);leap(30);descend(31,42);descend(25,49);go(29);leap(34);descend(36,56);go(11);leap(8)}
+ descend([14,8,10][n],[28,31,28][n]);
+ if(n===0){descend(16,35);descend(29,43);go(30);leap(35);descend(37,50);go(35);/* east wall, climb back */up(37,43);go(35);leap(30);up(29,35);go(13);leap(8);descend(5,43);descend(13,50);go(12);leap(18);descend(25,57);go(21);leap(19)}
+ if(n===1){descend(4,44);go(10);leap(16);descend(19,51);go(21);leap(27);descend(31,65);go(31);leap(37);descend(39,73);go(34);leap(31)}
+ if(n===2){descend(20,38);go(25);leap(30);descend(31,50);descend(25,58);go(29);leap(34);descend(36,70);go(11);leap(8)}
  assert.equal(p.runes,1,'deep seal '+n);go([23,35,12][n]);tick('up');tick();assert(abs(p.y-432)<1,'lift '+n);
  if(n===0){up(16,9);go(15.6);tick('down','jump');for(let i=0;i<55;i++)tick();go(14);go(19);leap(25);go(35);leap(41);up(44,8);go(47);go(51);go(65)}
  if(n===1){go(11);leap(18);up(18,6);tick('down','jump');for(let i=0;i<55;i++)tick();go(16);go(25);leap(31);go(36);leap(43);go(50);leap(56);up(57,6);go(58);go(65)}
@@ -78,7 +78,7 @@ for(let n=0;n<3;n++){
 }
 function descend(x,y){
  go(x);
- for(let i=0;i<400&&p.y<y*24;i++)tick('down');
+ for(let i=0;i<530&&p.y<y*24;i++)tick('down');
  tick();assert(abs(p.y-y*24)<3,'descent '+x+' stopped at '+p.y/24)
 }
 // Check all secret interactions independently, including no double reward.
@@ -164,7 +164,7 @@ function walkWood(x){
 }
 function chain(x,y){
  walkWood(x);const k=p.y>y*T?"up":"down";
- for(let i=0;i<300&&abs(p.y-y*T)>1;i++)tick(k);
+ for(let i=0;i<500&&abs(p.y-y*T)>1;i++)tick(k);
  tick();assert(abs(p.y-y*T)<2,[region,"chain",x,y,p.x/T,p.y/T,state].join(" "))
 }
 function useAt(x){walkWood(x);if(byDevice()<0&&p.ground?.one){input("down","jump");for(let i=0;i<60;i++)input()}input();input("up");input()}
@@ -173,9 +173,9 @@ for(let n=0;n<3;n++){
  assert.equal(region,n);assert.equal(D.jobs[n],1);
  if(!combatEnabled){foes=[];spikes=[]}
  for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+n+" "+r.x/T);
- if(n===0){useAt(41);chain(34,16);chain(6,23);walkWood(2);chain(17,30);useAt(4);walkWood(49);chain(32,37);chain(45,44);useAt(43);chain(7,51);walkWood(3)}
- if(n===1){chain(33,58);useAt(31);walkWood(3);chain(5,51);chain(17,44);chain(23,37);walkWood(37);useAt(4);chain(12,30);chain(27,23);chain(34,16);useAt(30);chain(24,9);walkWood(3)}
- if(n===2){walkWood(53);chain(48,16);useAt(51);chain(17,23);chain(6,30);walkWood(2);chain(14,37);useAt(5);assert.equal(p.runes,1);useAt(11);useAt(5);chain(22,44);chain(31,51);useAt(39);useAt(50);chain(17,58);walkWood(3)}
+ if(n===0){useAt(41);chain(34,16);chain(6,28);walkWood(2);chain(17,35);useAt(4);walkWood(49);chain(32,45);chain(45,52);useAt(43);chain(7,59);walkWood(3)}
+ if(n===1){chain(33,74);useAt(31);walkWood(3);chain(5,63);chain(17,55);chain(23,48);walkWood(37);useAt(4);chain(12,35);chain(27,27);chain(34,20);useAt(30);chain(24,9);walkWood(3)}
+ if(n===2){walkWood(53);chain(48,17);useAt(51);chain(17,24);chain(6,37);walkWood(2);chain(14,44);useAt(5);assert.equal(p.runes,1);useAt(11);useAt(5);chain(22,51);chain(31,62);useAt(39);useAt(50);chain(17,69);walkWood(3)}
  assert.equal(p.runes,3);assert.equal(D.bits[n],7);
  walkWood(gate.x/T-4);assert.equal(state,"chat");input("ok");input();
  for(let i=0;i<1900&&guardian.hp>0;i++){
@@ -256,13 +256,13 @@ for(let n=0;n<3;n++){
  if(!combatEnabled){foes=[];spikes=[]}
  for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+n+" "+r.x/T+" "+r.y/T);
  if(n===0){
-  station(6);chain(52,17);chain(48,25);station(50);chain(10,33);chain(5,41);station(7);chain(52,49);chain(37,57);chain(31,65)
+  station(6);chain(52,17);chain(48,25);station(50);chain(10,37);chain(5,45);station(7);chain(52,56);chain(37,64);chain(31,72)
  }
  if(n===1){
-  chain(13,65);station(9);chain(24,57);chain(44,49);chain(49,41);station(43);chain(39,33);chain(24,25);chain(16,17);station(11);chain(29,9)
+  chain(13,80);station(9);chain(24,72);chain(44,60);chain(49,52);station(43);chain(39,40);chain(24,31);chain(16,23);station(11);chain(29,9)
  }
  if(n===2){
-  chain(37,17);station(41);chain(22,25);chain(16,33);chain(7,41);chain(14,49);station(6);chain(4,57);chain(32,65);chain(43,73);station(37);chain(17,81)
+  chain(37,17);station(41);chain(22,29);chain(16,37);chain(7,45);chain(14,57);station(6);chain(4,65);chain(32,73);chain(43,85);station(37);chain(17,93)
  }
  assert.equal(p.runes,3);walkWood(gate.x/T-4);assert.equal(state,"chat");input("ok");input();
  for(let t=0;t<1800&&guardian.hp>0&&state==='play';t++){
@@ -366,20 +366,20 @@ for(homeIndex=0;homeIndex<3;homeIndex++){
  for(let r of ropes)for(let l of land)assert(!(l.solid&&r.x>l.x&&r.x<l.x+l.w&&r.y<l.y+l.h&&r.end>l.y),"blocked chain "+region+" "+r.x/T+" "+r.y/T);
  assert(!taskMet());
  if(region===9){
- chain(9,17);chain(23,25);chain(36,33);chain(42,41);walkWood(43);input("sword");input();assert(kinReady());
- chain(34,49);chain(26,57);chain(38,65)
+ chain(9,17);chain(23,25);chain(36,38);chain(42,46);walkWood(43);input("sword");input();assert(kinReady());
+ chain(34,54);chain(26,68);chain(38,76)
  }
  if(region===10){
- chain(15,65);chain(21,57);chain(33,49);chain(24,41);chain(16,33);chain(6,25);chain(11,17);chain(5,9);walkWood(19)
+ chain(15,79);chain(21,71);chain(33,59);chain(24,51);chain(16,39);chain(6,31);chain(11,17);chain(5,9);walkWood(19)
  }
  if(region===11){
- chain(12,17);chain(22,25);chain(14,33);chain(26,41);chain(11,49);chain(4,57);chain(16,65);walkWood(6);
+ chain(12,21);chain(22,29);chain(14,39);chain(26,47);chain(11,57);chain(4,65);chain(16,75);walkWood(6);
  input("spell0");input();assert.equal(kin.step,0);
  for(let i of [1,0,2,1]){
   for(let t=0;t<800&&(battle.cool[i]>0||battle.mana<runeCost(i));t++)input();
   input("spell"+i);input()
  }
- assert(kinReady());chain(24,73);chain(35,81)
+ assert(kinReady());chain(24,83);chain(35,95)
  }
  assert(taskMet());walkWood(44);assert.equal(state,'chat');input("ok");input();
  for(let i=0;i<2100&&guardian.hp>0&&state==="play";i++){

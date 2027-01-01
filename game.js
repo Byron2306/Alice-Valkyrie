@@ -3807,7 +3807,7 @@
     p.d = a.dir;
     pip.x = p.x - a.dir * 34;
     pip.y = p.y - 48;
-    cam.x = clamp(p.x - 240 + a.dir * 104, 0, worldW - W);
+    cam.x = clamp(p.x - 240 + a.dir * 104, westEdge(), worldW - W);
     cam.y = clamp(a.y - 178, 0, worldH - H);
     if (
       Math.floor(r.distance / 50) !== Math.floor((r.distance - speed * dt) / 50)
@@ -3818,7 +3818,7 @@
         if (o.low ? r.lift < 19 : !r.duck) {
           ride = null;
           Object.assign(p, { x: a.x, y: a.y, inv: 1 });
-          cam.x = clamp(p.x - 240, 0, worldW - W);
+          cam.x = clamp(p.x - 240, westEdge(), worldW - W);
           playHurtSFX();
           tell(
             o.low
@@ -4010,7 +4010,7 @@
   }
   function eastChart(scale) {
     g.save();
-    g.translate(38, 24);
+    g.translate(38 - westEdge() * scale, 24);
     for (let a of devices)
       gem(a.x * scale, a.y * scale - 4, 5, a.on ? cyan : gold);
     for (let a of veins)
@@ -4431,7 +4431,7 @@
     text("X • RESTART", 130, 242, 10);
     text("ESC • LEAVE", 345, 242, 10);
   }
-  // Each bulkhead has two or three passages. The final room opens into a boss arena.
+  // Current and oxygen routes. carveReef builds the final collision walls.
   const cuts = [
     [
       [8, 35],
@@ -4458,7 +4458,7 @@
       [8, 36],
     ],
   ];
-  function reefStage(n, { slab, mob, item, trail, sign }) {
+  function reefStage(n, { mob, item, trail, sign }) {
     const j = n - 6;
     worldW = 46 * T;
     worldH = 65 * T;
@@ -4495,29 +4495,19 @@
       index: i,
       on: false,
     }));
-    slab(0, 0, 46);
-    slab(0, 64, 46);
+
     cuts[j].forEach((holes, r) => {
-      let y = 6 + r * 9,
-        left = 0;
+      let y = 6 + r * 9;
       for (let x of holes) {
-        slab(left, y + 4, x - 2 - left);
-        left = x + 2;
         trail(x - 1, y + 3, 3);
       }
-      slab(left, y + 4, 46 - left);
+
       let post = [
         [27, 12, 20, 28, 9, 16],
         [23, 29, 6, 25, 17, 21],
         [14, 24, 18, 14, 36, 22],
       ][j][r];
-      slab(post, r * 9 + 1 + (r % 2 ? 4 : 0), 2, 5);
       let ledgeX = r % 2 ? 31 : 10;
-      if (
-        abs(ledgeX - post) > 5 &&
-        abs(ledgeX - (nodes[(r - 1) / 2]?.[0] ?? 0)) > 5
-      )
-        slab(ledgeX, y - 1, 4);
       let air = point(holes[0], y + 2);
       vents.push(air);
       if (r % 2) beacons.push({ ...air });
@@ -5731,7 +5721,7 @@
   }
   function kinChart(scale) {
     let a = kinTarget();
-    gem(38 + a.x * scale, 24 + a.y * scale - 4, 5, cyan);
+    gem(38 + (a.x - westEdge()) * scale, 24 + a.y * scale - 4, 5, cyan);
     text(bosses[region], 260, 52, 14, gold, "left");
     printLines(kinGoal(), 260, 80, 192, 11);
     printLines(briefsKin[region - 9], 260, 123, 193, 10);
@@ -7545,10 +7535,10 @@
     }
   }
   function atLocal() {
-    return abs(p.x - 1.35 * T) < 23 && abs(p.y - [9, 65, 9][region] * T) < 20;
+    return abs(p.x - 1.35 * T) < 23 && abs(p.y - crypt.entry) < 20;
   }
   function woodProps() {
-    const base = [9, 65, 9][region] * T;
+    const base = crypt.entry;
     sprite(village, [9, 11, 8][region], 1.35 * T, base, 43);
     text(
       D.jobs[region] === 2
@@ -7627,7 +7617,7 @@
     if (region >= 6) return reefChart(scale);
     if (region >= 3) return eastChart(scale);
     g.save();
-    g.translate(38, 24);
+    g.translate(38 - westEdge() * scale, 24);
     devices.forEach((a, i) =>
       gem(a.x * scale, a.y * scale - 4, 4, a.on ? gold : i >= 3 ? white : cyan),
     );
@@ -8493,7 +8483,7 @@
       buffer: 0,
     };
     cam = {
-      x: clamp(p.x - 240, 0, worldW - W),
+      x: clamp(p.x - 240, westEdge(), worldW - W),
       y: clamp(p.y - 180, 0, worldH - H),
     };
     playCheckpointSFX();
@@ -8528,7 +8518,7 @@
       inv: Math.max(0.9, p.inv),
     });
     if (seaLevel()) p.air = airMax();
-    cam.x = clamp(p.x - 240, 0, worldW - W);
+    cam.x = clamp(p.x - 240, westEdge(), worldW - W);
     cam.y = clamp(p.y - 166, 0, worldH - H);
     battle.dash = 0;
     pip.x = p.x;
@@ -8543,7 +8533,7 @@
     time += dt;
     move(dt);
     shots.length = fx.length = 0;
-    cam.x += (clamp(p.x - 240, 0, worldW - W) - cam.x) * dt * 9;
+    cam.x += (clamp(p.x - 240, westEdge(), worldW - W) - cam.x) * dt * 9;
     cam.y += (clamp(p.y - 170, 0, worldH - H) - cam.y) * dt * 8;
     if (abs(p.x - worldW * 0.5) < 34 && p.y > 10 * T) {
       inside.read = true;
@@ -8723,10 +8713,11 @@
       break;
     }
   }
-  function wander({ from, to, y, f }) {
+  function wander({ from, to, y, f, path }) {
     const t = time * (0.42 + 0.06 * (f % 4)) + f * 2.4;
     const x = (from + to) / 2 + (Math.sin(t) * (to - from)) / 2;
-    return { x, t, near: abs(p.x - x) < 62 && abs(p.y - y) < 46 };
+    if (path) y = path(x);
+    return { x, y, t, near: abs(p.x - x) < 62 && abs(p.y - y) < 46 };
   }
 
   function streetscape(id, rank) {
@@ -8790,15 +8781,11 @@
           );
         if (returnedHome && safeAt(x - side * 58, 20))
           sprite(village, 12, x - side * 58, y, 54);
-      } else {
-        g.strokeStyle = "#7cd3ef";
-        g.beginPath();
-        g.arc(x, y - 23, 29, 0, Math.PI * 2);
-        g.stroke();
       }
     }
     for (let walker of walkers) {
-      const { from, to, y, f } = walker;
+      const { from, to, f } = walker;
+      const { x, y, t, near } = wander(walker);
       if (
         to < cam.x - 45 ||
         from > cam.x + 520 ||
@@ -8806,7 +8793,7 @@
         y > cam.y + H + 96
       )
         continue;
-      const { x, t, near } = wander(walker);
+
       if (!walker.spent && near) text("✦", x, y - 48, 9, cyan);
       const d = near ? Math.sign(p.x - x) || 1 : Math.sign(Math.cos(t)) || 1;
       if (wet) {
@@ -9024,7 +9011,7 @@
       inv: Math.max(p.inv, 1),
     });
     battle.dash = 0;
-    cam.x = clamp(x - 240, 0, worldW - W);
+    cam.x = clamp(x - 240, westEdge(), worldW - W);
     cam.y = clamp(y - 166, 0, worldH - H);
     pip.x = x;
     pip.y = y - 45;
@@ -9036,18 +9023,8 @@
       const here = passage();
       for (const a of [neighbourhood[0], neighbourhood[2]]) {
         const { x, y } = a;
-        g.save();
-        g.beginPath();
-        g.ellipse(x, y - 23, 17 + Math.sin(time * 4), 24, 0, 0, 2 * Math.PI);
-        g.fillStyle = "#6523bc91";
-        g.fill();
-        g.strokeStyle = cyan;
-        g.stroke();
-        g.restore();
-        for (let i = 0; i < 8; i++) {
-          let t = time * 1.7 + (i * Math.PI) / 4;
-          rect(x + Math.cos(t) * 18, y - 23 + Math.sin(t) * 24, 2, 2, gold);
-        }
+        if (!wards.some((b) => abs(b.x - x) < 33 && b.y === y))
+          doorway(x, y, 1, 46);
         if (a === here) {
           panel(x - 65, y - 70, 130, 20);
           text(
@@ -9169,7 +9146,11 @@
     rect(x, y, w, h, ink);
     const start = Math.floor(Math.max(x, cam.x - 4) / tw) * tw;
     for (let a = start; a < x + w && a < cam.x + W + 5; a += tw) {
-      for (let b = y; b < y + h; b += 48) {
+      for (
+        let b = y + Math.max(0, Math.floor((cam.y - y - 2) / 48)) * 48;
+        b < y + h;
+        b += 48
+      ) {
         if (b > cam.y + H) break;
         const crown = b === y && !l.buried;
         const sh = crown ? height - 7 : height * 0.65;
@@ -9605,7 +9586,7 @@
     const atlas = id < 8 ? northVaults : southVaults,
       w = atlas.width / 2,
       h = atlas.height / 4;
-    const u = clamp(cam.x / (worldW - W), 0, 1),
+    const u = clamp((cam.x - westEdge()) / (worldW - westEdge() - W), 0, 1),
       v = clamp((cam.y - top) / (worldH - top - H), 0, 1);
     g.save();
     const sx = (id % 2) * w + 5 + u * (w - 410),
@@ -9614,23 +9595,23 @@
     g.beginPath();
     if (id === 0) {
       const x = -round(cam.x);
-      g.moveTo(x, edge + 2 * T + 3);
+      g.moveTo(x + westEdge(), edge + 2 * T + 3);
       for (const [u, v] of [
         [7, 2],
         [12, 0],
         [31, 0],
         [36, 2],
-        [46, 2],
+        [worldW / T, 2],
       ])
         g.lineTo(x + u * T, edge + v * T + 3);
       g.lineTo(x + worldW, H + 4);
-      g.lineTo(x, H + 4);
+      g.lineTo(x + westEdge(), H + 4);
     } else if (id < 4) {
       // The descent cuts through a four-tile island. Its rim is above the vault.
       const x = -round(cam.x);
       g.moveTo(x, edge + 3);
-      g.lineTo(x + 10 * T, edge + 3);
-      g.lineTo(x + 10 * T, edge + 4 * T + 3);
+      g.lineTo(x + (firstWell[stage] + 1.5) * T, edge + 3);
+      g.lineTo(x + (firstWell[stage] + 1.5) * T, edge + 4 * T + 3);
       g.lineTo(x + worldW, edge + 4 * T + 3);
       g.lineTo(x + worldW, H + 4 * T + 4);
       g.lineTo(x, H + 4 * T + 4);
@@ -9650,7 +9631,12 @@
     const id = chapterIndex();
     if (id < 4)
       for (const r of ropes) {
-        if (id === 0 ? r.y > 10 * T : r.x !== 8 * T || r.y !== 18 * T) continue;
+        if (
+          id === 0
+            ? r.y > 10 * T
+            : r.x !== firstWell[stage] * T || r.y !== 18 * T
+        )
+          continue;
         const x = r.x,
           y = r.y;
         for (const d of [-1, 1]) {
@@ -9812,17 +9798,797 @@
     }
   }
 
+  // R9D. Authored elevations in tiles, indexed by the original landing numbers.
+  // Relocate each landing with its occupants. A shaft spans both adjacent decks.
+  const firstWell = [14, 8, 10];
+  const contours = [
+    [17, 30, 38, 51, 59], // root canopy
+    [28, 35, 43, 50, 57], // dry dock
+    [31, 44, 51, 65, 73], // furnace
+    [28, 38, 50, 58, 70], // glacier
+    [9, 16, 28, 35, 45, 52, 59],
+    [9, 20, 27, 35, 48, 55, 63, 74, 81],
+    [9, 17, 24, 37, 44, 51, 62, 69],
+    [9, 17, 25, 37, 45, 56, 64, 72],
+    [9, 23, 31, 40, 52, 60, 72, 80, 89],
+    [9, 17, 29, 37, 45, 57, 65, 73, 85, 93],
+    null,
+    null,
+    null,
+    [9, 17, 25, 38, 46, 54, 68, 76],
+    [9, 17, 31, 39, 51, 59, 71, 79, 91],
+    [9, 21, 29, 39, 47, 57, 65, 75, 83, 95],
+  ];
+  function setElevations(id) {
+    const rows = contours[id],
+      start = id === 0 ? 17 : id < 4 ? 28 : 9,
+      pitch = id === 0 || id >= 7 ? 8 : 7;
+    const offset = (y) => {
+      const r = clamp(round((y / T - start) / pitch), 0, rows.length - 1);
+      return y < (start - 3.5) * T ? 0 : (rows[r] - start - r * pitch) * T;
+    };
+    const at = (y) => y + offset(y);
+    const row = (y) => at(y * T) / T;
+    for (const l of land) {
+      const d = offset(l.y);
+      if (l.lift) {
+        const range = (at(l.y + l.dy * T) - at(l.y)) / T;
+        l.rate *= l.dy / range;
+        l.dy = range;
+      }
+      // Full-height partitions terminate at the next floor. Keep thin
+      // decks, steps, overhangs and one-way bridge cambers at native scale.
+      if (l.solid && l.h >= 5 * T && l.y >= 22 * T)
+        l.h += offset(l.y + l.h) - d;
+      l.y += d;
+      if (l.y0 !== undefined) l.y0 += d;
+    }
+    const inhabitants = [
+      p,
+      spawn,
+      gate,
+      guardian,
+      ...foes,
+      ...spikes,
+      ...beacons,
+      ...doors,
+      ...wards,
+      ...neighbourhood,
+      ...walkers,
+      ...crypt.props,
+      ...signs,
+      ...caches,
+      ...loot,
+    ];
+    if (id >= 4) inhabitants.push(...devices);
+    if (id >= 4 && id <= 6) inhabitants.push(...errands);
+    if (id >= 7 && id <= 9) inhabitants.push(...veins, ...pits, ...rollers);
+    for (const a of new Set(inhabitants)) {
+      const d = offset(a.k && typeof a.k === "string" ? a.y + 15 : a.y);
+      a.y += d;
+      if (a.base !== undefined) a.base += d;
+    }
+    for (const r of ropes) {
+      r.y = at(r.y);
+      r.end = at(r.end);
+    }
+    crypt.cuts = crypt.cuts.map(([y, ...args]) => [row(y), ...args]);
+    crypt.hoists = crypt.hoists.map(([x, y, z]) => [x, row(y), row(z)]);
+    worldH = at(worldH);
+    pip.y = p.y - 40;
+    cam.y = clamp(p.y - 166, 0, worldH - H);
+    crypt.entry = spawn.y;
+  }
+
+  // The underwater rooms are contiguous masses with swimmable channels.
+  // Each list traces a hull, an organ pipe or a rib in world coordinates.
+  function carveReef(id) {
+    const stone = (x, y, w, h) =>
+      land.push({
+        ...point(x, y),
+        w: w * T,
+        h: h * T,
+        solid: true,
+        reef: true,
+      });
+    land = [];
+    stone(0, 0, 46, 1);
+    stone(0, 64, 46, 1);
+    const reef = [
+      // Broken keel. Two ragged halves separated by a diagonal breach.
+      [
+        [0, 10, 8, 3],
+        [8, 11, 5, 2],
+        [10, 13, 5, 2],
+        [16, 18, 7, 2],
+        [21, 20, 4, 2],
+        [25, 7, 7, 4],
+        [28, 4, 2, 3],
+        [35, 9, 11, 3],
+        [39, 12, 7, 1],
+        [0, 18, 4, 4],
+        [0, 25, 14, 3],
+        [9, 28, 9, 2],
+        [15, 30, 5, 2],
+        [25, 27, 8, 2],
+        [28, 23, 3, 4],
+        [35, 24, 11, 4],
+        [38, 28, 8, 2],
+        [0, 36, 4, 9],
+        [7, 37, 4, 3],
+        [9, 40, 8, 2],
+        [14, 42, 8, 2],
+        [17, 44, 4, 4],
+        [25, 34, 8, 3],
+        [28, 37, 6, 2],
+        [35, 38, 11, 1],
+        [36, 39, 4, 6],
+        [8, 53, 10, 3],
+        [13, 51, 3, 2],
+        [18, 54, 8, 2],
+        [40, 55, 6, 2],
+      ],
+      // Choir. Tall pipes around an open central nave.
+      [
+        [0, 10, 5, 2],
+        [2, 12, 2, 3],
+        [8, 12, 2, 6],
+        [19, 1, 2, 11],
+        [25, 1, 3, 5],
+        [32, 1, 3, 10],
+        [35, 10, 3, 2],
+        [42, 1, 4, 10],
+        [31, 19, 6, 2],
+        [33, 21, 3, 9],
+        [26, 15, 3, 12],
+        [17, 18, 2, 9],
+        [0, 28, 13, 2],
+        [11, 22, 3, 2],
+        [0, 37, 13, 2],
+        [1, 39, 3, 13],
+        [8, 39, 2, 8],
+        [12, 39, 1, 4],
+        [19, 34, 3, 12],
+        [17, 46, 6, 2],
+        [28, 31, 2, 10],
+        [30, 38, 5, 3],
+        [32, 41, 3, 5],
+        [41, 23, 5, 8],
+        [41, 44, 5, 2],
+        [17, 53, 3, 4],
+        [33, 55, 4, 2],
+      ],
+      // Trench. A winding channel inside opposing sets of bone spurs.
+      [
+        [0, 10, 6, 3],
+        [9, 10, 12, 2],
+        [18, 12, 5, 2],
+        [21, 14, 3, 3],
+        [36, 9, 10, 3],
+        [33, 12, 8, 2],
+        [32, 14, 4, 3],
+        [0, 19, 6, 6],
+        [10, 20, 6, 2],
+        [14, 22, 5, 2],
+        [17, 24, 3, 3],
+        [33, 19, 3, 5],
+        [30, 24, 5, 2],
+        [0, 28, 6, 3],
+        [9, 29, 9, 2],
+        [15, 31, 7, 2],
+        [20, 33, 3, 3],
+        [44, 28, 2, 8],
+        [32, 34, 6, 2],
+        [30, 36, 4, 3],
+        [0, 37, 10, 2],
+        [13, 39, 6, 2],
+        [17, 41, 6, 2],
+        [21, 43, 3, 3],
+        [41, 45, 5, 2],
+        [36, 47, 8, 2],
+        [33, 49, 5, 3],
+        [0, 46, 10, 2],
+        [10, 46, 4, 3],
+        [12, 49, 5, 2],
+        [15, 51, 3, 3],
+        [0, 55, 13, 2],
+        [25, 55, 21, 2],
+      ],
+    ][id - 10];
+    // Keep the two long currents and marked entrances clear of the hull.
+    const holes = [
+      ...crypt.cuts.map(([y, x, z]) => [x, y - 1.5, z, y + 1]),
+      ...crossings.map((r) => [
+        r.x / T - 1,
+        r.y / T - 2,
+        r.x / T + 1,
+        r.end / T + 1,
+      ]),
+      ...[
+        ...wards,
+        ...neighbourhood,
+        ...devices,
+        ...beacons,
+        ...vents,
+        ...loot.filter((a) => a.k !== "star"),
+      ].map((a) => [a.x / T - 1, a.y / T - 2, a.x / T + 1, a.y / T + 1]),
+    ];
+    for (const [x, y, w, h] of reef) {
+      let pieces = [[x, y, x + w, y + h]];
+      for (const [a, b, c, d] of holes) {
+        pieces = pieces.flatMap(([u, v, z, t]) => {
+          if (a >= z || b >= t || c <= u || d <= v) return [[u, v, z, t]];
+          return [
+            [u, v, z, b],
+            [u, d, z, t],
+            [u, Math.max(v, b), a, Math.min(t, d)],
+            [c, Math.max(v, b), z, Math.min(t, d)],
+          ].filter(([l, k, r, s]) => r - l >= 1 && s - k >= 1);
+        });
+      }
+      for (const [u, v, z, t] of pieces)
+        if (z - u !== 2 || t - v !== 2) stone(u, v, z - u, t - v);
+    }
+    const free = (a) =>
+      !land.some(
+        (b) =>
+          a.x + 10 > b.x &&
+          a.x - 10 < b.x + b.w &&
+          a.y > b.y &&
+          a.y - 30 < b.y + b.h,
+      );
+    loot = loot.filter((a) => a.k !== "star" || free(a));
+    foes = foes.filter(free);
+    walkers = land
+      .filter(
+        (l) =>
+          l.w >= 4 * T && l.y >= 5 * T && free({ x: l.x + l.w / 2, y: l.y }),
+      )
+      .map((l, i) => ({
+        from: l.x + 22,
+        to: l.x + l.w - 22,
+        y: l.y,
+        f: id + i,
+      }));
+  }
+
+  // Each wing is a playable loop. [side, landings, reach at each landing,
+  // route through the wing, place, local discovery]. Reach is measured
+  // outward from the old edge. The island annexes tuck below the fortress.
+  const wings = [
+    [
+      [
+        1,
+        [17, 30, 38],
+        [19, 32, 14],
+        "bough",
+        "Apple loft",
+        "Pip found the ladder the pickers used.",
+      ],
+      [
+        -1,
+        [30, 38, 51],
+        [12, 23, 9],
+        "bough",
+        "Badger stairs",
+        "There are teeth marks in the rungs.",
+      ],
+    ],
+    [
+      [
+        1,
+        [28, 35, 43, 50],
+        [19, 43, 43, 30],
+        "keel",
+        "Ferry slip",
+        "A passenger list. Mother's name is crossed out.",
+      ],
+    ],
+    [
+      [
+        1,
+        [31, 44, 51, 65, 73],
+        [14, 14, 28, 14, 14],
+        "stack",
+        "Blast chimney",
+        "The master smith hid a cold hammer here.",
+      ],
+    ],
+    [
+      [
+        1,
+        [28, 38, 50, 58, 70],
+        [48, 39, 29, 19, 10],
+        "steps",
+        "Blue moraine",
+        "A line of tiny footprints ends in the ice.",
+      ],
+    ],
+    [
+      [
+        -1,
+        [16, 28, 35, 45],
+        [35, 32, 20, 9],
+        "spill",
+        "Millrace",
+        "The lower sluice once watered three farms.",
+      ],
+    ],
+    [
+      [
+        1,
+        [20, 27, 35],
+        [12, 19, 10],
+        "comb",
+        "Queen’s cell",
+        "The bees have sealed a crown in amber.",
+      ],
+      [
+        -1,
+        [35, 48, 55],
+        [10, 22, 12],
+        "comb",
+        "Wax chapel",
+        "Someone lit these candles this morning.",
+      ],
+      [
+        1,
+        [55, 63, 74],
+        [10, 19, 11],
+        "comb",
+        "Honey cellar",
+        "Pip finds a bear asleep behind the vats.",
+      ],
+    ],
+    [
+      [
+        -1,
+        [17, 24, 37],
+        [32, 21, 9],
+        "steps",
+        "West tine",
+        "The stag left one half of its rack here.",
+      ],
+      [
+        1,
+        [17, 37, 44],
+        [28, 17, 10],
+        "bough",
+        "East tine",
+        "The carvings point back toward the dial.",
+      ],
+    ],
+    [
+      [
+        1,
+        [45, 56, 64, 72],
+        [13, 42, 42, 16],
+        "rail",
+        "Ore exchange",
+        "An empty truck still bears the royal seal.",
+      ],
+    ],
+    [
+      [
+        -1,
+        [31, 40, 52],
+        [12, 29, 13],
+        "arch",
+        "West transept",
+        "The fire priests carried snow in copper bowls.",
+      ],
+      [
+        1,
+        [31, 40, 52],
+        [12, 29, 13],
+        "arch",
+        "East transept",
+        "Their last prayer is a list of miners.",
+      ],
+    ],
+    [
+      [
+        1,
+        [17, 29],
+        [17, 17],
+        "gear",
+        "First tooth",
+        "An iron key turns once each winter.",
+      ],
+      [
+        1,
+        [45, 57],
+        [24, 24],
+        "gear",
+        "Second tooth",
+        "The clock stopped on the night of the raid.",
+      ],
+      [
+        1,
+        [73, 85],
+        [17, 17],
+        "gear",
+        "Third tooth",
+        "A feather jams the last escapement.",
+      ],
+    ],
+    [],
+    [],
+    [],
+    [
+      [
+        -1,
+        [25, 38, 46, 54, 68, 76],
+        [10, 12, 12, 14, 29, 39],
+        "steps",
+        "Refuge road",
+        "Sixteen families carved their names here.",
+      ],
+    ],
+    [
+      [
+        1,
+        [17, 31, 39],
+        [16, 35, 18],
+        "orbit",
+        "Morning arc",
+        "A cold star throws two shadows.",
+      ],
+      [
+        -1,
+        [59, 71, 79],
+        [16, 35, 18],
+        "orbit",
+        "Evening arc",
+        "Her flight path is etched around the sun.",
+      ],
+    ],
+    [
+      [
+        1,
+        [21, 29, 39, 47, 57, 65, 75, 83],
+        [9, 15, 21, 27, 33, 39, 45, 51],
+        "steps",
+        "Index of wings",
+        "The last entry is in Alice’s handwriting.",
+      ],
+    ],
+  ];
+  const westEdge = () => (chamber || inside ? 0 : crypt?.west || 0);
+  function expand(id) {
+    crypt.coreWidth = worldW;
+    crypt.west = 0;
+    crypt.wings = [];
+    const island = id > 0 && id < 4;
+    const east = island ? 45 : worldW / T;
+    const block = (x, y, w, h, opts = {}) => {
+      if (w > 0 && h > 0)
+        land.push({
+          ...point(x, y),
+          w: w * T,
+          h: h * T,
+          extension: true,
+          solid: true,
+          ...opts,
+        });
+    };
+
+    for (const side of [-1, 1]) {
+      const plan = wings[id].filter((a) => a[0] === side);
+      if (!plan.length) continue;
+      const edge = side === 1 ? east : 0,
+        outward = (u) => edge + side * u;
+      const ledge = (u, v, y, h, opts) =>
+        block(Math.min(outward(u), outward(v)), y, v - u, h, opts);
+      const lip = (u, v, y) =>
+        ledge(u, v, y, 0.4, { one: true, solid: false, catwalk: true });
+      const wall = (u, v, y, h) =>
+        ledge(u, v, y, h, { buried: true, wall: true });
+      const extent = Math.max(...plan.flatMap((a) => a[2])) + 2;
+      if (side < 0) crypt.west = -extent * T;
+      else worldW = Math.max(worldW, (east + extent) * T);
+      let roof = island ? 23 : -12;
+      for (const [, ys, widths, shape, name, note] of plan) {
+        const last = ys.length - 1;
+        // Buttresses seal the unused portions of the old boundary.
+        wall(0, 2, roof, ys[0] - 5 - roof);
+        ledge(0, widths[0] + 2, ys[0] - 6, 1.25, { buried: true });
+        const stamp = "wing-" + id + "-" + name;
+        const link = shape === "stack" ? 6 : shape === "gear" ? 4 : 0;
+        const runs = [];
+        for (let k = 0; k <= last; k++) {
+          const y = ys[k],
+            w = widths[k],
+            next = widths[k + 1];
+          const lane =
+            k === last
+              ? 0
+              : link ||
+                Math.min(w, next) - (shape === "orbit" ? 4 : k % 2 ? 6 : 3);
+          const lo = k === 0 ? y - 5 : ys[k - 1];
+          // Outside face steps backwards or forwards at the landings.
+          const span = Math.max(w, widths[k - 1] || w);
+          wall(span, span + 2, lo, y - lo + 1);
+          if (k && w !== widths[k - 1]) {
+            const a = Math.min(w, widths[k - 1]);
+            if (w > widths[k - 1]) ledge(a, span, lo, 1.1, { buried: true });
+            else ledge(a, span, y, 1.1);
+          }
+          if (k === last) ledge(0, w, y, 2.5);
+          else {
+            const bottom = ys[k + 1];
+            ledge(0, lane - 1.5, y, 1.15);
+            lip(lane - 1.5, lane + 1.5, y);
+            ledge(lane + 1.5, w, y, 1.15);
+            const r = {
+              ...point(outward(lane), y),
+              end: bottom * T,
+              wing: true,
+            };
+            ropes.push(r);
+            runs.push(r);
+            for (let j = y + 2; j < bottom - 1; j += 3)
+              loot.push({ ...point(outward(lane), j), k: "star" });
+          }
+          if (k) {
+            const gap = y - lo,
+              outer = span - 2;
+            // A second way across the tall chamber, with clear landings
+            // on either side of the chain. Each step is a normal jump.
+            const count = Math.ceil(gap / 3.5);
+            for (let j = 1; j < count; j++) {
+              const t = j / count;
+              const z =
+                shape === "comb"
+                  ? outer - abs(t - 0.5) * 10
+                  : shape === "arch"
+                    ? outer - Math.sin(t * Math.PI) * 8
+                    : shape === "bough" || shape === "gear"
+                      ? outer - (j % 2) * 4
+                      : shape === "orbit"
+                        ? outer - 12 * (1 - Math.sin(t * Math.PI))
+                        : shape === "rail" || shape === "keel"
+                          ? outer * t
+                          : outer - 3 * j;
+              const u = clamp(z, 3, outer),
+                v = y - round(t * gap * 2) / 2;
+              lip(u - 1.75, u + 1.75, v);
+              loot.push({ ...point(outward(u), v - 0.65), k: "star" });
+            }
+            if (span >= 14) {
+              const a = outward(span - 7),
+                b = outward(span - 2);
+              const kind = [0, 4, 5, 6, 0, 5, 7, 4, 1, 6, 0, 0, 0, 2, 5, 1][id];
+              const hp = 2 + Math.floor(id / 6);
+              foes.push({
+                ...point((a + b) / 2, y),
+                base: y * T,
+                k: kind,
+                w: 30,
+                h: 30,
+                hp,
+                max: hp,
+                a: Math.min(a, b) * T,
+                b: Math.max(a, b) * T,
+                d: -side,
+                phase: k,
+                cd: 1,
+                wind: 0,
+                rush: 0,
+                hurt: 0,
+              });
+            }
+          }
+        }
+        const best = widths.indexOf(Math.max(...widths));
+        const chest = point(outward(widths[best] - 1.75), ys[best] - 0.65);
+        if (!D.chests.includes(stamp))
+          loot.push({ ...chest, id: stamp, k: "secret", note });
+        signs.push({
+          ...point(outward(2), ys[0]),
+          s: name + " • " + (side === 1 ? "east" : "west") + " passage",
+        });
+        crypt.wings.push({ name, stamp, runs, chest, side, edge, ys, widths });
+        roof = ys[last] + 1;
+      }
+      wall(0, 2, roof, worldH / T + 1 - roof);
+    }
+  }
+
+  function sculpt(id) {
+    if (seaLevel()) return;
+    // Shape the core itself. Each relief is an interval on one solid
+    // deck, with a signed peak and a fixed underside. Leave both ends
+    // level for doors and chain landings.
+    const profiles = [
+      [
+        [30, 19, 26, -1.2],
+        [17, 14, 18, -0.65],
+        [51, 29, 33, -0.8],
+      ],
+      [
+        [28, 1, 7, -0.8],
+        [43, 6, 11, -1],
+        [50, 8, 12, -0.5],
+      ],
+      [
+        [44, 22, 28, -1.1],
+        [65, 10, 15, -1],
+      ],
+      [
+        [58, 19, 27, -1.5],
+        [28, 13, 18, -1],
+      ],
+      [
+        [16, 28, 37, -1.3],
+        [28, 31, 38, -1],
+        [52, 21, 27, -0.85],
+      ],
+      [
+        [27, 29, 38, -1.35],
+        [74, 4, 8, -0.6],
+      ],
+      [
+        [24, 35, 43, -1.3],
+        [51, 17, 24, -1.2],
+        [62, 32, 38, -1],
+      ],
+      [
+        [17, 37, 44, -1],
+        [56, 3, 14, -1.4],
+        [64, 39, 49, -1.6],
+      ],
+      [
+        [31, 8, 17, -1.6],
+        [60, 31, 42, -1.5],
+        [72, 9, 18, -1.25],
+      ],
+      [
+        [29, 36, 43, -1.15],
+        [37, 31, 39, -1.3],
+        [85, 22, 31, -1.4],
+      ],
+      [],
+      [],
+      [],
+      [
+        [17, 31, 40, -1.4],
+        [25, 2, 12, -1.7],
+        [54, 34, 42, -1.2],
+      ],
+      [
+        [17, 1, 8, -1.1],
+        [39, 22, 33, -1.75],
+        [59, 36, 44, -1.5],
+      ],
+      [
+        [29, 21, 29, -1],
+        [65, 17, 22, -0.8],
+        [83, 38, 48, -1.6],
+      ],
+    ][id];
+    const anchors = [
+      ...ropes.map((r) => ({ x: r.x, y: r.end })),
+      ...land
+        .filter((l) => l.lift)
+        .map((l) => ({ x: l.x + l.w / 2, y: l.y0 + l.dy * T })),
+      ...wards,
+      ...neighbourhood,
+      ...doors,
+      ...beacons,
+      ...spikes,
+      ...signs,
+      ...caches,
+      ...crypt.props,
+      ...(region >= 0 ? devices : []),
+      ...(id >= 4 && id <= 6 ? errands : []),
+      ...(id >= 7 && id <= 9 ? [...veins, ...pits, ...rollers] : []),
+    ];
+    function ridge(l, a, b, peak) {
+      // Keep flat loading pads under both ends of every transport.
+      let spans = [[a, b]];
+      for (const o of anchors) {
+        if (o.y !== l.y) continue;
+        const x = o.x / T;
+        spans = spans
+          .flatMap(([u, v]) => [
+            [u, Math.min(x - 1.25, v)],
+            [Math.max(x + 1.25, u), v],
+          ])
+          .filter(([u, v]) => v - u >= 4);
+      }
+      if (!spans.length) return;
+      [a, b] = spans.sort(([u, v], [x, z]) => z - x - (v - u))[0];
+      peak = Math.max(peak, -(b - a) * 0.16);
+
+      const mid = a + (b - a) * [0.38, 0.52, 0.56, 0.44][id % 4],
+        start = l.x / T,
+        end = (l.x + l.w) / T;
+      const parts = [];
+      const flat = [2, 7, 9, 13, 15].includes(id) ? 0.13 : 0;
+      const left = mid - flat * (b - a),
+        right = mid + flat * (b - a);
+      for (const [u, v, h, k] of [
+        [start, a, 0, 0],
+        [a, left, 0, peak],
+        [left, right, peak, peak],
+        [right, b, peak, 0],
+        [b, end, 0, 0],
+      ]) {
+        if (v <= u) continue;
+        parts.push({
+          ...l,
+          x: u * T,
+          w: (v - u) * T,
+          y: l.y + h * T,
+          h: l.h - h * T,
+          slope: (k - h) * T,
+          relief: true,
+        });
+      }
+      land.splice(land.indexOf(l), 1, ...parts);
+      const path = (x) => {
+        const part = parts.find((q) => x >= q.x && x <= q.x + q.w);
+        return part ? surface(part, x) : l.y;
+      };
+      for (const w of walkers)
+        if (w.y === l.y && w.from < b * T && w.to > a * T) w.path = path;
+      for (const e of foes)
+        if (
+          e.base === l.y &&
+          e.a < b * T &&
+          e.b > a * T &&
+          ![1, 5, 7].includes(e.k)
+        )
+          e.path = path;
+      for (const o of [...loot, ...foes, ...signs, ...crypt.props]) {
+        if (
+          o.x <= a * T ||
+          o.x >= b * T ||
+          abs(o.y + (typeof o.k === "string" ? 15 : 0) - l.y) > 2
+        )
+          continue;
+        o.y = path(o.x) - (typeof o.k === "string" ? 15 : 0);
+        if (o.base !== undefined) o.base = o.y;
+      }
+    }
+    for (const [y, a, b, h] of profiles) {
+      const l = land.find(
+        (o) =>
+          o.solid &&
+          !o.slope &&
+          o.y === y * T &&
+          o.x <= a * T &&
+          o.x + o.w >= b * T,
+      );
+      if (l) ridge(l, a, b, h);
+    }
+    for (const l of [...land]) {
+      if (!l.extension || l.wall || l.buried || l.one || l.w < 11 * T) continue;
+      const x = l.x / T,
+        w = l.w / T;
+      ridge(l, x + 2, x + w - 2, -Math.min(2.25, (w - 4) * 0.17));
+    }
+  }
+
   function level(n, woodLevel = -1) {
     buildLevel(n, woodLevel);
     shapeDistrict();
     rebuild();
     excavate();
+    if (seaLevel()) carveReef(chapterIndex());
+    const id = chapterIndex();
+    if (!seaLevel()) setElevations(id);
+    expand(id);
+    sculpt(id);
     for (const l of land) {
       if (!l.solid || l.slope) continue;
-      l.buried = land.some(
-        (b) =>
-          !b.one && b.y + b.h === l.y && b.x <= l.x && b.x + b.w >= l.x + l.w,
-      );
+      l.buried =
+        l.buried ||
+        land.some(
+          (b) =>
+            !b.one && b.y + b.h === l.y && b.x <= l.x && b.x + b.w >= l.x + l.w,
+        );
     }
   }
   function buildLevel(n, woodLevel) {
@@ -10342,21 +11108,22 @@
       mob(7, 25, 33, 24, 29);
       mob(4, 39, 49, 37, 44);
     } else {
-      const first = land[0],
+      const mouth = firstWell[n],
+        first = land[0],
         end = first.w / T;
-      first.w = 6.5 * T;
-      island(9.5, 18, end - 9.5);
+      first.w = (mouth - 1.5) * T;
+      island(mouth + 1.5, 18, end - mouth - 1.5);
       const descent = (x, y, z) => {
         shaft(x, y, z);
         ledge(x - 1.5, y, 3);
         for (let j = y + 2; j < z; j += 2) item(x, j);
       };
-      descent(8, 18, 28);
-      slab(0, 22, 6.5);
-      slab(9.5, 22, 36.5);
-      slab(45, 23, 1, 34);
+      descent(mouth, 18, 28);
+      slab(0, 22, mouth - 1.5);
+      slab(mouth + 1.5, 22, 46 - mouth - 1.5);
+
       sign(
-        9,
+        mouth + 1,
         18,
         [
           "↓ Drowned docks • find the compass",
@@ -10489,13 +11256,13 @@
       item(3, 56, "heart");
       item(42, 56, "heart");
       beacons.push(
-        { x: 8 * T, y: 28 * T },
+        { x: mouth * T, y: 28 * T },
         { x: [29, 19, 31][n] * T, y: 35 * T },
         { x: [25, 17, 13][n] * T, y: 49 * T },
       );
       doors.push(
         { x: (relic + 4) * T, y: 56 * T },
-        { x: 10 * T, y: 18 * T, seen: true },
+        { x: (n === 2 ? 7.5 : 10) * T, y: 18 * T, seen: true },
       );
       sign(relic + 4, 56, "↑ Lift to the surface");
     }
@@ -10598,7 +11365,7 @@
     if (fall) {
       once(16);
       Object.assign(p, spawn, { v: 0, u: 0 });
-      cam.x = clamp(p.x - 215, 0, worldW - W);
+      cam.x = clamp(p.x - 215, westEdge(), worldW - W);
       cam.y = clamp(p.y - 166, 0, worldH - H);
     }
   }
@@ -10660,7 +11427,7 @@
         rope: null,
         inv: 1.2,
       });
-      cam.x = clamp(p.x - 240, 0, worldW - W);
+      cam.x = clamp(p.x - 240, westEdge(), worldW - W);
       cam.y = clamp(p.y - 166, 0, worldH - H);
       burst(p.x, p.y - 22, cyan, 18);
       playCheckpointSFX();
@@ -10798,7 +11565,7 @@
           hasRelic(1) && held("jump") && !p.dive ? (pair(2) ? 65 : 105) : 580,
           p.u + 1030 * dt,
         );
-        p.x = clamp(p.x + p.v * dt, 10, worldW - 10);
+        p.x = clamp(p.x + p.v * dt, westEdge() + 10, worldW - 10);
         if (
           (stage === 3 || p.y > 22 * T) &&
           p.ground &&
@@ -10923,7 +11690,7 @@
       (stage !== 3 &&
         p.y > 21 * T &&
         p.y < 22 * T &&
-        (p.x < 6.5 * T || p.x > 9.5 * T))
+        abs(p.x - firstWell[stage] * T) > 1.5 * T)
     ) {
       hurt(true);
       return;
@@ -10997,9 +11764,9 @@
           if (stage !== 3 && a.y > 22 * T && stage !== 2)
             tell(
               [
-                "Compass recovered • take the purple lift",
-                "Bellows lit • take the purple lift",
-                "Mirror shattered • take the purple lift",
+                "Compass recovered • use the return door",
+                "Bellows lit • use the return door",
+                "Mirror shattered • use the return door",
               ][stage],
             );
         }
@@ -11010,7 +11777,11 @@
         if (a.k === "secret") {
           secret = true;
           stars += 25;
-          if (region >= 0) {
+          if (a.note) {
+            D.chests.push(a.id);
+            earn(20, 25);
+            tell(a.note);
+          } else if (region >= 0) {
             D.chests.push(a.id || region + "-" + a.x / T);
             earn(20, 25);
             if (seaLevel()) {
@@ -11340,6 +12111,7 @@
       }
       if (e.k === 1 && !(seaLevel() && e.boss))
         e.y = e.base + Math.sin(time * 3 + e.phase) * 16;
+      if (e.path) e.y = e.base = e.path(e.x);
       let vertical = p.y > e.y - e.h - 2 && p.y - 29 < e.y;
       if (
         (p.dive || (p.vault && p.u > 0)) &&
@@ -11873,9 +12645,12 @@
       return;
     }
     rect(0, 0, W, H, "#090e24f5");
-    let scale = Math.min(424 / worldW, 208 / worldH);
+    const scale = Math.min(
+      (stage === 3 ? 199 : 282) / (worldW - westEdge()),
+      190 / worldH,
+    );
     const dense = stage === 3,
-      x = dense ? 38 : (W - worldW * scale) / 2,
+      x = dense ? 38 - westEdge() * scale : 13,
       y = 24;
     text(
       (p.y >= crypt.top
@@ -11907,7 +12682,9 @@
         );
         continue;
       }
-      rect(l.x * scale, top, l.w * scale, l.h * scale, "#493859");
+      if (l.wall) continue;
+      rect(l.x * scale, top, l.w * scale, l.h * scale, "#385866");
+      if (l.buried) continue;
       rect(l.x * scale, top, l.w * scale, 1.5, l.one ? gold : "#8fcc84");
     }
     if (!chamber)
@@ -11928,6 +12705,8 @@
     for (let a of beacons)
       rect(a.x * scale, a.y * scale - 6, 3, 6, a.lit ? cyan : "#ff504c");
     for (const a of wards) text("⌂", a.x * scale, a.y * scale - 2, 12, cyan);
+    for (const a of loot)
+      if (a.note && !a.got) sprite(spoils, 2, a.x * scale, a.y * scale + 2, 11);
     const lost = castaway();
     if (lost) text("!", lost.x * scale, lost.y * scale - 2, 11, gold);
     gem(gate.x * scale, gate.y * scale - 3, 5, gold);
@@ -11946,22 +12725,32 @@
         "Ice works",
         "Deep well",
       ].entries()) {
-        let yy = 62 + i * 31;
-        rect(228, yy - 3, 14, 1, "#797392");
+        let yy = 24 + [10, ...contours[0]][i] * T * scale;
+        rect(238, yy - 3, 8, 1, "#797392");
         text(label, 251, yy, 11, white, "left");
       }
     }
     if (!dense) {
+      const wing = crypt.wings[0];
       text(
         ["DROWNED DOCKS", "MACHINE HALL", "ICE CRYPT"][stage],
-        300,
-        139,
+        385,
+        63,
         11,
         gold,
       );
-      text("↓ First chain at tile 8", 300, 158, 10);
-      text("Cracked stones  " + found + " / 2", 300, 177, 10);
-      text("↑ Purple lift returns to daylight", 300, 198, 9, cyan);
+      text("↓ Chain at tile " + firstWell[stage], 385, 86, 10);
+      text("Cracked stones  " + found + " / 2", 385, 105, 10);
+      text(wing.name, 385, 141, 11, gold);
+      text(
+        D.chests.includes(wing.stamp)
+          ? "Chest recovered"
+          : "Chest east of the well",
+        385,
+        159,
+        9,
+      );
+      text("↑ Door to daylight", 385, 191, 10, cyan);
     }
     text("◆ Alice", 60, 245, 10);
     text(progressText(), 165, 245, 10, cyan);
@@ -12169,7 +12958,21 @@
       a.life -= dt;
     }
     fx = fx.filter((a) => a.life > 0);
-    cam.x += (clamp(p.x - 240 + 45 * p.d, 0, worldW - W) - cam.x) * dt * 5;
+    // Keep the exterior camera inside the skyline while the tunnels extend beneath it.
+    const exterior =
+      !chamber &&
+      !inside &&
+      !seaLevel() &&
+      p.y <= (chapterIndex() === 0 ? 10 : 9) * T + 8;
+    cam.x +=
+      (clamp(
+        p.x - 240 + 45 * p.d,
+        exterior ? 0 : westEdge(),
+        (exterior ? crypt.coreWidth : worldW) - W,
+      ) -
+        cam.x) *
+      dt *
+      5;
     cam.y +=
       (clamp(p.y - 166 + clamp(p.u * 0.085, -30, 35), 0, worldH - H) - cam.y) *
       dt *
@@ -12343,8 +13146,16 @@
       y > cam.y + 275
     )
       return;
-    if (l.buried && !chamber) return terrain(l);
-    if (!chamber && l.solid && !l.slope && w === 2 * T && h === 2 * T) {
+    if ((l.buried || l.reef || l.extension || l.relief) && !l.slope && !chamber)
+      return terrain(l);
+    if (
+      !chamber &&
+      region >= 0 &&
+      l.solid &&
+      !l.slope &&
+      w === 2 * T &&
+      h === 2 * T
+    ) {
       fixture(11, x + w / 2, y + h, w + 4, h);
       return;
     }
@@ -12403,7 +13214,11 @@
     }
     if (!l.src && !chamber) {
       if (!l.slope) return terrain(l);
-      for (let i = 0; i < w; i += 3) {
+      for (
+        let i = Math.max(0, Math.floor((cam.x - x - 4) / 3) * 3);
+        i < w && x + i < cam.x + W + 5;
+        i += 3
+      ) {
         const yy = surface(l, x + i);
         terrain({ x: x + i, y: yy, w: Math.min(3, w - i), h: y + h - yy });
       }
@@ -12631,7 +13446,13 @@
     } else if (stage === 3) {
       rect(0, 0, W, H, ink);
       if (cam.y < 12 * T)
-        g.drawImage(wood, -round(cam.x * 0.14), -round(cam.y), 578, 326);
+        g.drawImage(
+          wood,
+          -round(clamp(cam.x * 0.14, 0, 98)),
+          -round(cam.y),
+          578,
+          326,
+        );
     } else {
       scenery(cam.x, Math.min(234, cam.y), stage);
     }
@@ -12669,6 +13490,13 @@
         if (!doors.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
           portal(a, "⌂");
     for (let r of ropes) {
+      if (
+        r.x < cam.x - 8 ||
+        r.x > cam.x + W + 8 ||
+        r.y > cam.y + H ||
+        r.end < cam.y
+      )
+        continue;
       rect(r.x - 2, r.y, 5, r.end - r.y, ink);
       for (let i = r.y; i < r.end; i += 8) {
         rect(r.x - 2, i, 5, 6, gold);
@@ -12943,7 +13771,7 @@
       }
     }
     for (let a of fx) rect(a.x, a.y, 2, 2, a.color);
-    for (let x = 0; x < worldW; x += 8) {
+    for (let x = westEdge(); x < worldW; x += 8) {
       let y = worldH - 7 + Math.sin(time * 3 + x) * 2;
       rect(x, y, 8, 50, "#217ca8");
       rect(x, y, 8, 2, cyan);
@@ -13272,7 +14100,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("THE UNDERREALMS   •   R9C", 0, 256, 8, "#e2d4b8");
+    text("SHAPES OF MIDGARD   •   R9D", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 

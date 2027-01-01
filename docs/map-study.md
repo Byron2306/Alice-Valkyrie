@@ -18,6 +18,10 @@ I reviewed the [archive](https://www.commander-keen.com/level-maps.php) as conta
 - [Sandro Maglione on pixel platformers](https://www.sandromaglione.com/articles/pixel-art-platformer-level-design-full-guide) discusses contrast and tile edges. Give the brightest trim to walkable surfaces. A buried face should continue the wall. Keep the cut between exterior and interior behind solid terrain or a deck and inspect it while scrolling.
 - At the return well, check both directions. The deep chain leads back to the exit. Turning west under the hanging roots now leads to the orchard lift. A low branch gives a reward above the enemy patrol.
 
-## Remaining campaign work
+## R9D · Shapes of Midgard
 
-The three early island stages still share a descent at column 8 and the same lower floor heights. Several regional stages also begin on row 9. Changing a backdrop leaves those rhythms intact. For the next layout pass, compare collision-only silhouettes without scenery, mark the first choice and where its branches rejoin, and play each route back from the objective. Give Sunspire a tideway beneath the docks, the forge a freight loop and the ice approach a climb inside a fractured spire. These are proposals for future layouts.
+[Compare the sixteen silhouettes](r9d-atlas.svg). Run `node tools/atlas.cjs` from the project root to regenerate the plate from initial gameplay geometry. Each panel preserves aspect ratio and scales independently. The plate omits off-map barriers, scenery and separate interiors. Moving platforms appear in their starting positions.
+
+Sunspire, the forge and the ice approach now drop at columns 14, 8 and 10. The tideway spreads below the landing. The bellows pull the route down a shaft. Winter steps back up through the ossuary. The three dives use the same swimming bounds but partition them with broken decks, hanging pipes and ribs. On land, follow the side passages to find 21 named branches. Look for the return chain before taking a chest.
+
+Run `node tests/routes.cjs --geometry` and `node tests/routes.cjs` for the scripted main routes. Run `node tests/contours.cjs` for the branches, repeat visits and swimmer clearance. The underwater check measures connectivity. Play the dives to judge current strength and air timing.
