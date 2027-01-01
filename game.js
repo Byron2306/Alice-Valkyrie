@@ -8562,12 +8562,8 @@
   }
   function portal(a, label) {
     const { x, y } = a;
-    woodwork(x - 16, y - 45, 32, 45);
-    rect(x - 11, y - 40, 22, 40, "#140f20");
-    for (let i = -9; i <= 9; i += 5) rect(x + i, y - 38, 4, 38, "#69393a");
-    rect(x - 10, y - 36, 19, 2, gold);
-    rect(x + 4, y - 18, 3, 4, gold);
-    text(label, x, y - 49, 11, cyan);
+    doorway(x, y, 1, 46);
+    text(label, x, y - 51, 11, cyan);
   }
   function houseView() {
     const { id, gates, read } = inside;
@@ -9091,13 +9087,6 @@
       if (x > cam.x + W || x + r.w < cam.x || r.end < cam.y || y > cam.y + H)
         continue;
       const industrial = [1, 3].includes(r.material);
-      rect(
-        x,
-        y,
-        r.w,
-        h,
-        seaLevel() ? "#00557875" : industrial ? "#130c24b8" : "#180b2b86",
-      );
       if (industrial)
         for (let side of [x, x + r.w - 7]) woodwork(side, y, 7, h);
       for (let j = 0; j < 16; j++) {
@@ -9182,11 +9171,12 @@
     for (let a = start; a < x + w && a < cam.x + W + 5; a += tw) {
       for (let b = y; b < y + h; b += 48) {
         if (b > cam.y + H) break;
-        const sh = b === y ? height - 7 : height * 0.65;
+        const crown = b === y && !l.buried;
+        const sh = crown ? height - 7 : height * 0.65;
         g.drawImage(
           strata,
           0,
-          b === y ? sy : sy + height * 0.28,
+          crown ? sy : sy + height * 0.28,
           sw,
           sh,
           a,
@@ -9196,18 +9186,19 @@
         );
       }
     }
-    rect(
-      x,
-      y,
-      w,
-      1,
-      l.one
-        ? gold
-        : ["#b4f764", "#ffdc91", "#dcffff", "#ffb057", "#73fdd4", "#ffe48d"][
-            row
-          ],
-    );
-    rect(x, y + h - 2, w, 2, "#0d092399");
+    if (!l.buried)
+      rect(
+        x,
+        y,
+        w,
+        1,
+        l.one
+          ? gold
+          : ["#b4f764", "#ffdc91", "#dcffff", "#ffb057", "#73fdd4", "#ffe48d"][
+              row
+            ],
+      );
+    rect(x, y + h - 2, w, 2, "#100b0699");
     g.restore();
     if (l.car) {
       woodwork(x, y + 6, w, 6);
@@ -9220,7 +9211,7 @@
   // The negative space matters as much as the ledges. Each row is a cut in
   // an existing floor, in tiles. An empty cut opens into the storey below.
   // A span marked with a profile has a walkable curved bridge instead.
-  let northVaults, southVaults, works, crypt;
+  let northVaults, southVaults, works, thresholds, crypt;
   const crypts = [
     [
       "The Hanging Orchard",
@@ -9607,7 +9598,10 @@
   function deepView() {
     const id = chapterIndex(),
       top = crypt.top;
-    if (cam.y + H <= top) return;
+    // Hide the panorama boundary inside the first playable floor.
+    // Both wells cut straight through the soil, so follow their bridge decks.
+    const lip = id === 0 ? 8 * T : id < 4 ? 18 * T : seaLevel() ? 0 : 9 * T;
+    if (cam.y + H <= lip) return;
     const atlas = id < 8 ? northVaults : southVaults,
       w = atlas.width / 2,
       h = atlas.height / 4;
@@ -9616,33 +9610,34 @@
     g.save();
     const sx = (id % 2) * w + 5 + u * (w - 410),
       sy = Math.floor((id % 8) / 2) * h + 6 + v * (h - 237);
-    // Fade through the roof so the cutaway never reads as an image seam.
-    const boundary = seaLevel() ? -80 : top - round(cam.y);
-    const paint = (a, b, alpha) => {
-      a = Math.max(0, a);
-      b = Math.min(H, b);
-      if (b <= a) return;
-      g.globalAlpha = alpha;
-      g.drawImage(
-        atlas,
-        sx,
-        sy + (a * 225) / H,
-        400,
-        ((b - a) * 225) / H,
-        0,
-        a,
-        W,
-        b - a,
-      );
-      rect(0, a, W, b - a, "#09092259");
-    };
-    for (let i = 0; i < 16; i++)
-      paint(boundary + i * 4, boundary + i * 4 + 4, (i + 0.5) / 16);
-    paint(boundary + 64, H, 1);
-    g.globalAlpha = 1;
+    const edge = lip - round(cam.y);
     g.beginPath();
-    g.rect(0, Math.max(0, boundary), W, H);
+    if (id === 0) {
+      const x = -round(cam.x);
+      g.moveTo(x, edge + 2 * T + 3);
+      for (const [u, v] of [
+        [7, 2],
+        [12, 0],
+        [31, 0],
+        [36, 2],
+        [46, 2],
+      ])
+        g.lineTo(x + u * T, edge + v * T + 3);
+      g.lineTo(x + worldW, H + 4);
+      g.lineTo(x, H + 4);
+    } else if (id < 4) {
+      // The descent cuts through a four-tile island. Its rim is above the vault.
+      const x = -round(cam.x);
+      g.moveTo(x, edge + 3);
+      g.lineTo(x + 10 * T, edge + 3);
+      g.lineTo(x + 10 * T, edge + 4 * T + 3);
+      g.lineTo(x + worldW, edge + 4 * T + 3);
+      g.lineTo(x + worldW, H + 4 * T + 4);
+      g.lineTo(x, H + 4 * T + 4);
+    } else g.rect(0, edge + (seaLevel() ? 0 : 3), W, H - edge + 4);
     g.clip();
+    g.drawImage(atlas, sx, sy, 400, 225, 0, 0, W, H);
+    rect(0, 0, W, H, "#03090669");
     const ember = [2, 7, 8, 9].includes(id);
     for (let j = 0; j < 20; j++) {
       const y = (((j * 29 + clock * (ember ? -18 : 9)) % H) + H) % H,
@@ -9653,6 +9648,19 @@
   }
   function vaultDetails() {
     const id = chapterIndex();
+    if (id < 4)
+      for (const r of ropes) {
+        if (id === 0 ? r.y > 10 * T : r.x !== 8 * T || r.y !== 18 * T) continue;
+        const x = r.x,
+          y = r.y;
+        for (const d of [-1, 1]) {
+          woodwork(x + d * 30 - 4, y - 14, 8, 25);
+          rect(x + d * 30 - 4, y - 12, 8, 3, gold);
+          wire(x + d * 34, y + 32, x + d * 13, y + 6, "#221610", 7);
+          wire(x + d * 34, y + 32, x + d * 13, y + 6, "#925731", 3);
+        }
+        woodwork(x - 33, y - 9, 66, 5);
+      }
     for (const [row, a, b, rise] of crypt.cuts) {
       const x = a * T,
         y = row * T,
@@ -9809,6 +9817,13 @@
     shapeDistrict();
     rebuild();
     excavate();
+    for (const l of land) {
+      if (!l.solid || l.slope) continue;
+      l.buried = land.some(
+        (b) =>
+          !b.one && b.y + b.h === l.y && b.x <= l.x && b.x + b.w >= l.x + l.w,
+      );
+    }
   }
   function buildLevel(n, woodLevel) {
     region = woodLevel;
@@ -9971,7 +9986,20 @@
       mob(2, 13, 17, 10, 16);
       mob(0, 36, 17, 31, 39);
       trap(29, 17, 1);
-      floor(32, 12, 2, 5);
+      // A low arch under the ridge links the return well to the orchard lift.
+      // Taper the actual collision ceiling with the hanging roots.
+      [
+        5, 9, 13, 16, 18, 19, 21, 26, 32, 30, 33, 39, 45, 41, 37, 36, 31, 28,
+        25, 26, 20, 14, 12, 7,
+      ].forEach((depth, i) => {
+        floor(31 + i / 4, 12, 0.25, depth / T);
+      });
+      ledge(36, 14.5, 3);
+      item(36.5, 14.5, "rune");
+      item(38, 14.5);
+      item(39.5, 14);
+      for (const l of land)
+        if (l.one && [19.5, 41.5].includes(l.x / T + 1.5)) l.catwalk = true;
       sign(22, 17, "West • lost letter    East • deep shaft");
       floor(0, 25, 13);
       well(14.5, 25, 33);
@@ -10035,8 +10063,8 @@
         [27, 25],
         [23.5, 41],
       ].map(([x, y]) => ({ x: x * T, y: y * T }));
-      sign(37, 49, "Purple door • ↑ back to daylight");
-      sign(40, 17, "↑ to the arch   •   west passage sealed");
+      sign(37, 49, "Root door • ↑ back to daylight");
+      sign(40, 17, "↑ to the arch   •   west to orchard lift");
     } else {
       spawn = { x: 60, y: 432 };
 
@@ -12315,6 +12343,7 @@
       y > cam.y + 275
     )
       return;
+    if (l.buried && !chamber) return terrain(l);
     if (!chamber && l.solid && !l.slope && w === 2 * T && h === 2 * T) {
       fixture(11, x + w / 2, y + h, w + 4, h);
       return;
@@ -12556,22 +12585,26 @@
       }
     }
   }
+  // Single leaves are shortcuts, double leaves are occupied houses.
+  function doorway(x, y, column, size) {
+    const row = [0, 1, 2, 1, 0, 0, 0, 2, 2, 2, 3, 3, 3, 3, 1, 3][
+      chapterIndex()
+    ];
+    const base = [236, 236, 234, 238][row];
+    g.drawImage(
+      thresholds,
+      256 * column + 8,
+      256 * row + base - 234,
+      240,
+      234,
+      round(x - size / 2),
+      round(y - size),
+      size,
+      size,
+    );
+  }
   function arch(x, y, lit) {
-    rect(x - 21, y - 52, 42, 52, ink);
-    poly(ink, x - 29, y - 48, x, y - 70, x + 29, y - 48);
-    poly("#925143", x - 24, y - 50, x, y - 67, x + 24, y - 50);
-    poly(gold, x - 27, y - 48, x, y - 68, x + 27, y - 48, x, y - 64);
-    for (let j of [-18, 18]) {
-      rect(x + j - 3, y - 48, 7, 48, "#845151");
-      rect(x + j - 2, y - 48, 2, 48, "#ffc878");
-      for (let i of [-48, -41, -8]) rect(x + j - 5, y + i, 11, 4, gold);
-    }
-    if (lit) {
-      rect(x - 13, y - 43, 26, 43, "#18afbe");
-      rect(x - 9, y - 39, 18, 39, cyan);
-      rect(x - 5, y - 34, 10, 34, white);
-    }
-    gem(x, y - 54, 7, lit ? cyan : gold);
+    doorway(x, y, lit ? 3 : 2, 66);
   }
   function scene() {
     if (region >= 0) woodBG();
@@ -12599,59 +12632,11 @@
       rect(0, 0, W, H, ink);
       if (cam.y < 12 * T)
         g.drawImage(wood, -round(cam.x * 0.14), -round(cam.y), 578, 326);
-      for (let i = 0; i < 2; i++) {
-        const offset = (i ? 32 : 11) * T - cam.y;
-        g.save();
-        g.beginPath();
-        g.rect(0, offset, W, 21 * T);
-        g.clip();
-        for (let j = 0; j < 3; j++)
-          if (offset + j * 192 < H && offset + (j + 1) * 192 > 0)
-            for (let k = -1; k < 2; k++)
-              g.drawImage(
-                i ? ice : hall,
-                k * 288 - round(cam.x * 0.14),
-                round(offset + j * 192),
-                288,
-                192,
-              );
-        rect(0, offset, W, 21 * T, i ? "#06152b66" : "#100c24aa");
-        g.restore();
-      }
     } else {
       scenery(cam.x, Math.min(234, cam.y), stage);
-      let horizon = 22 * T - cam.y;
-      if (horizon < H) {
-        rect(0, horizon, W, worldH, ink);
-        const backdrop = [ice, hall, ice][stage];
-        for (let j = 0; j < 4; j++) {
-          let top = horizon + j * 240;
-          if (top > H || top + 240 < 0) continue;
-          for (let k = -1; k < 2; k++)
-            g.drawImage(
-              backdrop,
-              round(k * 430 - cam.x * 0.17),
-              round(top),
-              430,
-              241,
-            );
-        }
-        rect(
-          0,
-          horizon,
-          W,
-          worldH,
-          ["#003646a0", "#4d1212b0", "#15204875"][stage],
-        );
-        for (let i = 0; i < 35; i++) {
-          let x = (i * 93 + clock * 9 + 1920 - cam.x) % 480,
-            y = (i * 49 + 2700 - (clock % 30) * 18 - cam.y) % 270;
-          if (y > horizon) rect(x, y, 1, 2, [cyan, gold, white][stage]);
-        }
-      }
     }
     if (!chamber) deepView();
-    rect(0, 0, W, H, "#16204825");
+
     g.save();
     g.translate(
       -round(cam.x) + round((Math.random() - 0.5) * shake),
@@ -12748,13 +12733,7 @@
         text("↑", 33, threshold() - 71 + Math.sin(time * 4) * 3, 13, gold);
     }
     for (let a of doors) {
-      rect(a.x - 13, a.y - 37, 26, 37, ink);
-      rect(a.x - 10, a.y - 33, 20, 33, "#955337");
-      for (let i = -8; i <= 8; i += 4)
-        rect(a.x + i, a.y - 32, 2, 32, "#65353c");
-      for (let j of [-30, -7]) rect(a.x - 10, a.y + j, 20, 3, ink);
-      rect(a.x + 5, a.y - 17, 3, 3, gold);
-      rect(a.x - 6, a.y - 36, 12, 3, "#a670c3");
+      doorway(a.x, a.y, 0, 44);
       if (!chamber && wards.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
         text("⌂", a.x, a.y - 48, 12, cyan);
     }
@@ -13523,6 +13502,7 @@
       "art/deep-north.webp",
       "art/deep-south.webp",
       "art/works.webp",
+      "art/thresholds.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -13579,6 +13559,7 @@
         northVaults,
         southVaults,
         works,
+        thresholds,
       ] = images;
       requestAnimationFrame(loop);
     })

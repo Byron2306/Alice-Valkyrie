@@ -35,6 +35,16 @@ let cabins=0,uniqueRooms=new Set(),openings=0,arches=0;
 for(let i=0;i<16;i++){
  level(i===0?3:i<4?i-1:3,Math.max(-1,i-4));
  uniqueRooms.add(crypt.name);
+ if(i===0){
+   const roots=land.filter(l=>l.solid&&l.y===12*T&&l.x>=31*T&&l.x<37*T);
+   assert(roots.length>0&&roots.every(l=>l.buried&&l.y+l.h<17*T-32));
+   assert(land.some(l=>l.one&&l.x===36*T&&l.y===14.5*T));
+   Object.assign(p,{x:41.5*T,y:17*T,u:0,v:0,inv:100,rope:null});
+   down.clear();down.add("left");
+   for(let t=0;t<400&&p.x>32.5*T;t++){time+=STEP;move(STEP)}
+   assert(p.x<=32.5*T&&p.y===17*T,"west passage from return well");
+   down.clear();
+ }
  if(i>=4)assert(!land.some(l=>l.solid&&l.w===2*T&&l.h===2*T));
  if(i===4){
  assert(!land.some(l=>l.solid&&l.x===22*T&&l.y===7*T));
