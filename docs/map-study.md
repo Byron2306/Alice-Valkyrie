@@ -25,3 +25,11 @@ I reviewed the [archive](https://www.commander-keen.com/level-maps.php) as conta
 Sunspire, the forge and the ice approach now drop at columns 14, 8 and 10. The tideway spreads below the landing. The bellows pull the route down a shaft. Winter steps back up through the ossuary. The three dives use the same swimming bounds but partition them with broken decks, hanging pipes and ribs. On land, follow the side passages to find 21 named branches. Look for the return chain before taking a chest.
 
 Run `node tests/routes.cjs --geometry` and `node tests/routes.cjs` for the scripted main routes. Run `node tests/contours.cjs` for the branches, repeat visits and swimmer clearance. The underwater check measures connectivity. Play the dives to judge current strength and air timing.
+
+## R9E · A World That Holds Together
+
+[Compare R9D on the left with R9E on the right](r9e-comparison.jpg). The four rows show Mossbell Village, Cinderrail Mines, Hall of Names and The Drowned Choir. Each pair uses the same camera position and staged player position.
+
+The walls, roots and archways sit behind the playable edges. Their placement follows the final terrain after the wells, wings and slopes have been cut. Walk under a gabled balcony to reveal the interior. The roofline and posts stay in place. Enter still opens a separate playable house at a marked door. Dark arches and gables are scenery.
+
+Run `node tests/structure.cjs` to check the support plan for stationary decks, moving rails and regional structures. Use the route and contour tests above for collision and traversal.

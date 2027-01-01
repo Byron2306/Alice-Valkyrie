@@ -8574,6 +8574,22 @@
     rect(0, 0, W, H, "#120d2340");
     g.save();
     g.translate(-round(cam.x), -round(cam.y));
+    for (const l of land)
+      if (l.one) {
+        bearing(
+          {
+            a: l.x,
+            b: l.x + l.w,
+            y: l.y + 6,
+            end: [11 * T, 11 * T, 11 * T],
+            bottom: 11 * T,
+            type: "gallery",
+            seed: 0,
+          },
+          id,
+          1,
+        );
+      }
     for (let a of ropes) {
       for (let dx of [-6, 5]) woodwork(a.x + dx, a.y, 4, a.end - a.y);
       for (let y = a.y + 4; y < a.end; y += 9)
@@ -8720,48 +8736,11 @@
     return { x, y, t, near: abs(p.x - x) < 62 && abs(p.y - y) < 46 };
   }
 
-  function streetscape(id, rank) {
+  function streetscape(id) {
     const wet = seaLevel(),
       green = id === 0 || (id >= 4 && id <= 6);
     const open = D.keepsakes.includes(id),
       returnedHome = D.rescues.includes(id);
-    for (const l of land) {
-      const { x, y, w } = l;
-      if (
-        y < cam.y - 168 ||
-        y > cam.y + H ||
-        x + w < cam.x ||
-        x > cam.x + W ||
-        l.dx ||
-        l.dy ||
-        l.slope
-      )
-        continue;
-      if (wet) continue;
-      if (l.roof) {
-        woodwork(x, y + 5, w, 7);
-        for (let X of [x + 3, x + w - 7]) {
-          const below = land.reduce(
-            (h, b) =>
-              b !== l && b.y > y && b.x <= X && b.x + b.w > X
-                ? Math.min(h, b.y - y)
-                : h,
-            Infinity,
-          );
-          if (below <= 6 * T) woodwork(X, y + 8, 5, below - 8);
-          else
-            poly(
-              "#894830",
-              X,
-              y + 12,
-              X + (X < x + w / 2 ? 18 : -18),
-              y + 12,
-              X,
-              y + 31,
-            );
-        }
-      }
-    }
     for (let a of wards) {
       const { x, y } = a;
       if (abs(x - cam.x - 240) > 360 || abs(y - cam.y - 135) > 260) continue;
@@ -8770,14 +8749,6 @@
         const safeAt = (u, w) =>
           land.some(
             (l) => !l.one && l.y === y && l.x <= u - w && l.x + l.w >= u + w,
-          );
-        if (safeAt(x + side * 74, 27))
-          sprite(
-            village,
-            rank || open ? 15 : id >= 7 && id <= 9 ? 7 : 6,
-            x + side * 74,
-            y,
-            73,
           );
         if (returnedHome && safeAt(x - side * 58, 20))
           sprite(village, 12, x - side * 58, y, 54);
@@ -9053,10 +9024,414 @@
     text("SOS • " + missing[id][0], a.x, a.y - 50, 9, gold);
   }
 
-  function districtArt() {
+  // Structure is attached to world coordinates. Recessed faces are scenery:
+  // only the bright lips in land are walkable. Plan once, after all cuts.
+  let facades;
+  function planStructure(id) {
+    const wet = seaLevel(),
+      green = [0, 4, 5, 6].includes(id);
+    const fixed = land.filter((l) => !l.dx && !l.dy && !l.lift && !l.wall);
+    const rock = fixed.filter((l) => !l.one);
+    const foundation = (x, y) => {
+      let foot = worldH;
+      for (const b of rock) {
+        if (x < b.x || x >= b.x + b.w) continue;
+        const v = surface(b, x);
+        if (v >= y - 1) foot = Math.min(foot, v);
+        else if (b.y + b.h > y + 1) foot = y;
+      }
+      return foot;
+    };
+    const spans = [],
+      frames = [],
+      rails = [];
+    for (const l of land) {
+      if (l.wall || l.vaultBridge) continue;
+      if (l.dx || l.dy || l.lift) {
+        const x = l.x0 + l.w / 2,
+          y = l.y0 + 6,
+          run = abs(l.dx || 0) * T,
+          travel = (l.dy || 0) * T;
+        const a = x - run,
+          b = x + run,
+          end = y + Math.max(0, travel);
+        const posts = run ? [a, b] : [x - l.w * 0.32, x + l.w * 0.32];
+        rails.push({
+          a,
+          b,
+          y: y + Math.min(0, travel),
+          end,
+          l,
+          feet: posts.map((u) => [u, foundation(u, end)]),
+        });
+        continue;
+      }
+      if (l.one) continue;
+      spans.push({ x: l.x, y: l.y + l.h, w: l.w });
+    }
+    // Rejoin adjoining pieces of a hillside before fitting the vault beneath it.
+    spans.sort((a, b) => a.y - b.y || a.x - b.x);
+    const banks = [];
+    for (const s of spans) {
+      const last = banks.at(-1);
+      if (last && abs(last.y - s.y) < 0.1 && last.x + last.w >= s.x - 0.1)
+        last.w = Math.max(last.w, s.x + s.w - last.x);
+      else banks.push({ ...s });
+    }
+    const add = (x, top, w, type) => {
+      const n = Math.max(1, Math.ceil(w / (wet ? 164 : 198)));
+      for (let j = 0; j < n; j++) {
+        let y = top;
+        const a = round(x + (j * w) / n),
+          b = round(x + ((j + 1) * w) / n),
+          mid = round((a + b) / 2);
+        const end = [a + 4, mid, b - 4].map((u) => round(foundation(u, y)));
+        if (Math.max(...end) <= y + 2) continue;
+        const seed = abs(round(a * 3 + y * 7));
+        if (type === "house" || type === "hall") {
+          // A room ends at its deck even over a shaft. The cellar opens into an arcade.
+          let deck = Math.min(...end, y + 6 * T);
+          for (const l of fixed)
+            if (
+              l.one &&
+              l.y > y + 32 &&
+              l.y < deck &&
+              l.x <= mid &&
+              l.x + l.w > mid
+            )
+              deck = l.y;
+          if (deck > y + 16) {
+            frames.push({
+              a,
+              b,
+              y: round(y),
+              end: [deck, deck, deck],
+              bottom: deck,
+              type,
+              seed,
+            });
+            if (deck >= Math.max(...end)) continue;
+            y = deck;
+          }
+          frames.push({
+            a,
+            b,
+            y: round(y),
+            end,
+            bottom: Math.max(...end),
+            type: "vault",
+            seed,
+          });
+        } else
+          frames.push({
+            a,
+            b,
+            y: round(y),
+            end,
+            bottom: Math.max(...end),
+            type,
+            seed,
+          });
+      }
+    };
+    for (const s of banks) {
+      if (s.y >= worldH || s.w < 10) continue;
+      const street = id >= 1 && id <= 3 && s.y <= 18 * T;
+      add(
+        s.x,
+        s.y,
+        s.w,
+        wet ? "reef" : street ? "hall" : green ? "root" : "vault",
+      );
+    }
+    for (const l of fixed) {
+      if (!l.one || l.vaultBridge) continue;
+      const street =
+        l.roof ||
+        (!wet && l.y < crypt.top - 4 * T && l.w >= 3 * T && !l.catwalk);
+      add(l.x, l.y + 4, l.w, street ? "house" : green ? "branch" : "gallery");
+    }
+    return { frames, rails };
+  }
+
+  // Crop the shaded structural texture in world space, so the pattern stays
+  // registered through adjacent columns and while the camera scrolls.
+  function facing(img, id, x, y, w, h, unit = 112) {
+    const sw = img.width / 4,
+      sh = img.height / 4;
+    const sx = (id % 4) * sw + 6,
+      sy = Math.floor(id / 4) * sh + 6;
+    const cols = Math.max(1, round(w / unit)),
+      step = w / cols;
+    for (let j = 0; j < cols; j++)
+      for (
+        let k = Math.max(0, Math.floor((cam.y - y - 4) / unit));
+        k * unit < h && y + k * unit < cam.y + H + 6;
+        k++
+      ) {
+        const len = Math.min(unit, h - k * unit);
+        g.drawImage(
+          img,
+          sx,
+          sy,
+          sw - 12,
+          ((sh - 12) * len) / unit,
+          round(x + j * step),
+          y + k * unit,
+          Math.ceil(step),
+          len,
+        );
+      }
+  }
+  function pier(x, y, w, h, row) {
+    if (h <= 0) return;
+    const sy = strata.height / 6;
+    for (
+      let i = Math.max(0, Math.floor((cam.y - y - 2) / 52) * 52);
+      i < h && y + i < cam.y + H + 3;
+      i += 52
+    ) {
+      const len = Math.min(52, h - i);
+      g.drawImage(
+        strata,
+        150 + (abs(x * 7) % 720),
+        (row + 0.31) * sy,
+        w * 2,
+        (sy * 0.61 * len) / 52,
+        x,
+        y + i,
+        w,
+        len,
+      );
+    }
+    rect(x, y, w, h, "#060d1660");
+    rect(x, y, 2, h, "#100c16");
+    rect(x + w - 3, y, 3, h, "#130d17ac");
+    rect(x + 2, y, 1, h, "#efbb7570");
+  }
+  function streetFront(f, id, row) {
+    const { a, b, y, end } = f,
+      w = b - a,
+      base = Math.min(...end),
+      h = base - y;
+    if (h > 8) {
+      if (f.type === "house" && w >= 65 && y > 44) {
+        // Recessed gable with a ridge beam. The actual balcony runs across its face.
+        const peak = round(a + w * (0.39 + (f.seed % 4) * 0.07)),
+          rise = Math.min(44, round(w * 0.32)),
+          top = y - rise;
+        const cap = [3, 14].includes(id)
+          ? "#9ccae1"
+          : id >= 13
+            ? "#c29550"
+            : "#93613d";
+        if ([0, 1, 2, 4, 7, 9, 13].includes(id)) {
+          const u = b - 24;
+          pier(u, top - 6, 13, rise + 6, row);
+          pier(u - 2, top - 10, 17, 6, row);
+          for (let j = 0; j < 4; j++) {
+            const t = (time * 0.32 + j * 0.25) % 1;
+            rect(
+              u + 2 + Math.sin(t * 5) * 4 + t * 13,
+              top - 12 - 32 * t,
+              6 + t * 7,
+              5 + t * 8,
+              "#bcb4a838",
+            );
+          }
+        }
+        g.save();
+        g.beginPath();
+        g.moveTo(a - 4, y);
+        g.lineTo(peak, top);
+        g.lineTo(b + 4, y);
+        g.closePath();
+        g.clip();
+        facing(facades, id, a, top, w, rise, w);
+        rect(a, top, w, rise, "#10091860");
+        g.restore();
+        for (const x of [a - 5, b + 5]) {
+          wire(x, y, peak, top, "#1a1118", 8);
+          wire(x, y - 1, peak, top - 1, cap, 3);
+        }
+        pier(peak - 3, top - 5, 6, rise + 6, row);
+      }
+      const reach = Math.max(0, a - p.x, p.x - b, p.y - base - 8, y + 14 - p.y);
+      const cut = clamp(1 - reach / 30, 0, 1);
+      const unit = h / Math.max(1, round(h / 115));
+      if (cut) facing(quarters, id, a, y, w, h, unit);
+      if (cut < 1) {
+        g.save();
+        g.globalAlpha = 1 - cut;
+        facing(facades, id, a, y, w, h, unit);
+        g.restore();
+      }
+      rect(a, y, w, h, cut > 0.5 ? "#080b165f" : "#140b1361");
+      rect(a, y, w, 10, "#0d0817a1");
+      for (let u = y + unit; u < base - 8; u += unit) pier(a, u - 4, w, 8, row);
+      pier(a, base - 8, w, 10, row);
+    }
+    for (const [x, foot] of [
+      [a + 2, end[0]],
+      [b - 12, end[2]],
+    ]) {
+      pier(x, y, 10, foot - y + 1, row);
+      for (const v of [y + 6, foot - 10]) {
+        if (v < y || v + 4 > foot) continue;
+        rect(x - 2, v, 14, 5, "#231720");
+        rect(x - 1, v, 12, 1, "#b88852");
+      }
+    }
+  }
+  function bearing(f, id, row) {
+    const { a, b, y, end, bottom, seed, type } = f,
+      w = b - a,
+      m = round((a + b) / 2);
+    const reef = type === "reef",
+      root = type === "root" || type === "branch",
+      slim = type === "gallery" || type === "branch";
+    if (w < 19) {
+      pier(a, y, w, bottom - y, row);
+      return;
+    }
+    const path = new Path2D();
+    if (root || reef) {
+      // A forked trunk or buttress broadens at both the ledge and its footing.
+      const cx = clamp(m + round((w * ((seed % 9) - 4)) / 20), a + 5, b - 5);
+      const foot = end[1],
+        r = Math.min(w * 0.44, Math.max(8, w * (reef ? 0.26 : 0.17)));
+      if (foot <= y + 3) {
+        pier(a, y, 8, end[0] - y, row);
+        pier(b - 8, y, 8, end[2] - y, row);
+        return;
+      }
+      const h = foot - y;
+      path.moveTo(a, y - 2);
+      path.bezierCurveTo(
+        a,
+        y + h * 0.22,
+        cx - r,
+        y + h * 0.16,
+        cx - r,
+        y + h * 0.45,
+      );
+      path.quadraticCurveTo(
+        cx - r * 1.5,
+        y + h * 0.92,
+        Math.max(a, m - 2 * r),
+        foot + 2,
+      );
+      path.lineTo(Math.min(b, m + r * 2), foot + 2);
+      path.bezierCurveTo(
+        cx + r,
+        foot - h * 0.22,
+        cx + r,
+        y + h * 0.44,
+        cx + r,
+        y + h * 0.38,
+      );
+      path.quadraticCurveTo(cx + r, y + h * 0.23, b, y + 5);
+      path.lineTo(b, y - 2);
+      path.closePath();
+    } else {
+      const leg = Math.min(w * 0.46, slim ? 9 : 16 + (seed % 13));
+      const rise = Math.min(w * 0.49, (bottom - y) * 0.6);
+      path.moveTo(a, y - 2);
+      path.lineTo(a, end[0] + 1);
+      path.lineTo(a + leg, end[0] + 1);
+      path.lineTo(a + leg, y + rise);
+      path.bezierCurveTo(a + leg, y + 4, b - leg, y + 4, b - leg, y + rise);
+      path.lineTo(b - leg, end[2] + 1);
+      path.lineTo(b, end[2] + 1);
+      path.lineTo(b, y - 2);
+      path.closePath();
+    }
+    g.save();
+    g.clip(path);
+    if (root) {
+      const sy = strata.height / 6;
+      for (let yy = y - 2; yy < bottom + 2; yy += 84) {
+        if (yy + 84 < cam.y || yy > cam.y + H) continue;
+        g.drawImage(
+          strata,
+          seed % 600,
+          sy * 0.29,
+          w * 2,
+          sy * 0.66,
+          a,
+          yy,
+          w,
+          84,
+        );
+      }
+    } else facing(facades, id, a, y - 2, w, bottom - y + 5, 110);
+    rect(
+      a,
+      y - 2,
+      w,
+      bottom - y + 6,
+      reef ? "#00192896" : root ? "#050f12a0" : "#090a128a",
+    );
+    rect(a, y, w, 9, "#0a070d82");
+    g.lineWidth = 5;
+    g.strokeStyle = "#0b0b13ab";
+    g.stroke(path);
+    g.restore();
+    if (root || reef) {
+      if (end[1] - y > 44)
+        fixture(
+          reef ? 12 : 8,
+          m,
+          end[1],
+          Math.min(w, 78),
+          Math.min(60, end[1] - y),
+        );
+    } else {
+      for (const [x, foot] of [
+        [a, end[0]],
+        [b - 8, end[2]],
+      ]) {
+        pier(x, y, 8, foot - y, row);
+        if (foot - y > 32) pier(x - 3, foot - 10, 14, 11, row);
+      }
+    }
+  }
+  function structure() {
     const id = chapterIndex(),
-      regionId = localRegion(),
-      rank = townRank(regionId);
+      row = districts[id][1] || 1;
+    const { frames, rails } = crypt.structure;
+    for (const f of frames) {
+      if (
+        f.b < cam.x - 10 ||
+        f.a > cam.x + W + 10 ||
+        f.bottom < cam.y - 6 ||
+        f.y > cam.y + H + 65
+      )
+        continue;
+      if (f.type === "house" || f.type === "hall") streetFront(f, id, row);
+      else bearing(f, id, row);
+    }
+    for (const { a, b, y, end, l, feet } of rails) {
+      if (b < cam.x - 50 || a > cam.x + W + 50 || y > cam.y + H + 12) continue;
+      for (const [x, base] of feet) {
+        if (base >= cam.y) pier(round(x) - 4, end - 1, 8, base - end + 2, row);
+      }
+      if (end < cam.y - 12) continue;
+      for (const dx of a === b ? [-l.w * 0.32, l.w * 0.32] : [0]) {
+        wire(a + dx, y, b + dx, end, "#17101b", 7);
+        wire(a + dx, y, b + dx, end, "#917456", 2);
+        for (const [u, v] of [
+          [a, y],
+          [b, end],
+        ]) {
+          woodwork(u + dx - 6, v - 5, 12, 11);
+          rect(u + dx - 2, v - 2, 4, 4, "#e7be73");
+        }
+      }
+    }
+  }
+  function districtArt() {
+    const id = chapterIndex();
     for (const r of crossings) {
       const x = r.x - r.w / 2,
         y = r.y,
@@ -9083,7 +9458,16 @@
         continue;
       const size = i === 0 ? 180 : i === 2 ? 128 : 154;
       g.save();
-      g.globalAlpha = 0.93;
+      const porch = crypt.structure.frames.find(
+        (f) =>
+          f.type === "house" &&
+          x >= f.a - 12 &&
+          x <= f.b + 12 &&
+          abs(f.bottom - y) < 15,
+      );
+      g.globalAlpha = porch
+        ? 0.86 * clamp((abs(p.x - x) - 30) / 64, 0, 1)
+        : 0.93;
       const w = landmarks.width / 4;
       g.drawImage(
         landmarks,
@@ -9127,7 +9511,7 @@
         }
       }
     }
-    streetscape(id, rank);
+    streetscape(id);
   }
   function terrain(l) {
     const { x, y, w, h } = l,
@@ -10581,6 +10965,7 @@
     if (!seaLevel()) setElevations(id);
     expand(id);
     sculpt(id);
+    crypt.structure = planStructure(id);
     for (const l of land) {
       if (!l.solid || l.slope) continue;
       l.buried =
@@ -13463,9 +13848,7 @@
       -round(cam.x) + round((Math.random() - 0.5) * shake),
       -round(cam.y),
     );
-    if (!chamber) {
-      vaultDetails();
-    }
+
     for (let r of rooms) {
       if (!chamber && r.y >= crypt.top) continue;
       if (r.y + r.h < cam.y || r.x > cam.x + 480 || r.x + r.w < cam.x) continue;
@@ -13484,7 +13867,27 @@
       }
       g.restore();
     }
-    if (!chamber) districtArt();
+    if (!chamber) {
+      structure();
+      vaultDetails();
+      districtArt();
+    } else
+      for (const l of land)
+        if (l.one) {
+          bearing(
+            {
+              a: l.x,
+              b: l.x + l.w,
+              y: l.y + 5,
+              end: [13 * T, 13 * T, 13 * T],
+              bottom: 13 * T,
+              type: "gallery",
+              seed: 0,
+            },
+            chapterIndex(),
+            1,
+          );
+        }
     if (!chamber)
       for (const a of wards)
         if (!doors.some((b) => abs(b.x - a.x) < 25 && b.y === a.y))
@@ -14331,6 +14734,7 @@
       "art/deep-south.webp",
       "art/works.webp",
       "art/thresholds.webp",
+      "art/facades.webp",
     ].map((src, _, files) => {
       const img = new Image();
       artCount = files.length;
@@ -14388,6 +14792,7 @@
         southVaults,
         works,
         thresholds,
+        facades,
       ] = images;
       requestAnimationFrame(loop);
     })
