@@ -8928,62 +8928,31 @@
   function houseView() {
     const { id, gates, read, room, display } = inside;
     const [name, , , , note, after] = houses[id];
-    const w = quarters.width / 4,
-      h = quarters.height / 4;
-    if (room) {
-      const variant = room.layout;
-      facing(
-        facades,
-        id,
-        -round(cam.x * 0.3),
-        0,
-        W + round((worldW - W) * 0.3),
-        H,
-        136,
-        variant,
-      );
-      // One feature wall per room. Flank it with storage or a workbench.
-      const shift = round(cam.x * 0.3),
-        span = 245 + (variant % 4) * 23;
-      const x = 60 + (variant % 6) * 26 - shift,
-        top = 33 + (variant % 4) * 8;
-      g.drawImage(
-        quarters,
-        (id % 4) * w + 5,
-        Math.floor(id / 4) * h + 5,
-        w - 10,
-        h - 10,
-        x,
-        top,
-        span,
-        194 - top,
-      );
-      for (const u of [x - 8, x + span - 5]) pier(u, 0, 13, H, 1);
-      pier(x - 8, top - 6, span + 16, 9, 1);
-      pier(x - 8, 190, span + 16, 9, 1);
-      for (const u of [x - 60, x + span + 61]) {
-        fixture(
-          [15, 9, 2, 3, 14, 13, 6, 7][(variant + (u < x ? 2 : 5)) % 8],
-          u,
-          192,
-          68,
-          68,
-        );
-        pier(u - 43, 192, 86, 9, 1);
-      }
-    } else
-      g.drawImage(
-        quarters,
-        (id % 4) * w + 4,
-        Math.floor(id / 4) * h + 4,
-        w - 8,
-        h - 8,
-        -cam.x * 0.18,
-        -cam.y * 0.3,
-        W + (worldW - W) * 0.18,
-        H + 24,
-      );
-    rect(0, 0, W, H, "#100b1326");
+    // One continuous back wall. Keep the atlas gutters outside the crop
+    // and allow a little travel without exposing an edge at either door.
+    const w = quarters.width / 4, h = quarters.height / 4;
+    const span = W + Math.ceil(Math.max(0, worldW - W) * 0.22);
+    const height = Math.ceil((h - 10) * span / (w - 10));
+    const framing = [0.48, 0.22, 0.72][(room?.layout ?? id) % 3];
+    g.drawImage(
+      quarters,
+      (id % 4) * w + 5,
+      Math.floor(id / 4) * h + 5,
+      w - 10,
+      h - 10,
+      -round(clamp(cam.x * 0.22, 0, span - W)),
+      -round((height - H) * framing),
+      span,
+      height,
+    );
+    // Retain the lantern light overhead. Recess the wall behind the
+    // climbing route and floor before drawing any interactive elements.
+    const shade = g.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, "#0a101759");
+    shade.addColorStop(0.6, "#0a101778");
+    shade.addColorStop(1, "#070c14ac");
+    g.fillStyle = shade;
+    g.fillRect(0, 0, W, H);
     g.save();
     g.translate(-round(cam.x), -round(cam.y));
     for (const l of land)
@@ -9003,9 +8972,15 @@
         );
       }
     for (let a of ropes) {
-      for (let dx of [-6, 5]) woodwork(a.x + dx, a.y, 4, a.end - a.y);
-      for (let y = a.y + 4; y < a.end; y += 9)
-        rect(a.x - 6, y, 15, 3, "#dfae69");
+      for (const dx of [-6, 5]) {
+        rect(a.x + dx - 1, a.y, 6, a.end - a.y, "#120e12e6");
+        woodwork(a.x + dx, a.y, 4, a.end - a.y);
+      }
+      for (let y = a.y + 4; y < a.end; y += 9) {
+        rect(a.x - 7, y - 1, 17, 5, "#1d1212");
+        rect(a.x - 6, y, 15, 3, "#bf7941");
+        rect(a.x - 6, y, 15, 1, "#ffe09b");
+      }
     }
     for (const l of land) {
       if (l.one)
@@ -9058,6 +9033,7 @@
       10,
       gold,
     );
+    if (!read && n < 0) rect(149, 27, 182, 16, "#080d18c9");
     if (room) {
       if (read) {
         panel(56, 36, 368, 58);
@@ -9887,7 +9863,7 @@
       }
       const unit = h / Math.max(1, round(h / 115));
       facing(facades, id, a, y, w, h, unit, f.seed);
-      rect(a, y, w, h, "#130b1324");
+      rect(a, y, w, h, "#110e1848");
       rect(a, y, w, 10, "#0d0817a1");
       for (let u = y + unit; u < base - 8; u += unit) pier(a, u - 4, w, 8, row);
       pier(a, base - 8, w, 10, row);
@@ -10035,9 +10011,7 @@
     g.save();
     g.clip(path);
     if (root) bark(f);
-    else if (reef || w < 68 || bottom - y > 170)
-      blocks(reef ? 4 : row, a, y - 2, w, bottom - y + 20);
-    else facing(facades, id, a, y - 2, w, bottom - y + 5, 110, seed);
+    else blocks(reef ? 4 : row, a, y - 2, w, bottom - y + 20);
     rect(
       a,
       y - 2,
@@ -10132,6 +10106,15 @@
       fixture(prop, x - 14, base + 3, 52, Math.min(42, h));
     }
   }
+  function exteriorFront(f) {
+    if (f.type !== "house" && f.type !== "hall") return false;
+    // Some districts climb from a buried settlement. Allow those
+    // storefronts only where a door actually opens onto the landing.
+    return f.bottom <= crypt.top || crypt.entries.some(
+      (door) => door.x >= f.a - 12 && door.x <= f.b + 12 &&
+        abs(door.y - f.bottom) < 15,
+    );
+  }
   function structure() {
     const id = chapterIndex(),
       row = districts[id][1] || 1;
@@ -10144,7 +10127,7 @@
         f.y > cam.y + H + 65
       )
         continue;
-      if (f.type === "house" || f.type === "hall") streetFront(f, id, row);
+      if (exteriorFront(f)) streetFront(f, id, row);
       else bearing(f, id, row);
     }
     for (const a of moorings) mooring(a, id);
@@ -10197,7 +10180,7 @@
       g.save();
       const porch = crypt.structure.frames.find(
         (f) =>
-          f.type === "house" &&
+          exteriorFront(f) &&
           x >= f.a - 12 &&
           x <= f.b + 12 &&
           abs(f.bottom - y) < 15,
@@ -10206,6 +10189,7 @@
         g.restore();
         continue;
       }
+      g.globalAlpha *= y > crypt.top ? 0.65 : 0.82;
       const w = landmarks.width / 4;
       g.drawImage(
         landmarks,
@@ -15532,7 +15516,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("SHAPES OF MIDGARD   •   R9D", 0, 256, 8, "#e2d4b8");
+    text("LIGHT AND SHADE   •   R9I", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
