@@ -4656,6 +4656,7 @@
       e.wind -= dt;
       if (e.wind <= 0) {
         if (j !== 1) e.rush = 0.55;
+        else e.release = .21;
         if (j > 0)
           for (let k = 0; k < (j === 1 ? 10 : 5); k++) {
             let angle =
@@ -6568,13 +6569,14 @@
     return c;
   }
 
-  // Grip centres in a 200-unit pose. Clip the painted starter blade at
-  // its guard when the player changes weapons, preserving the gauntlet.
-  const grips = [
-    [137,147,-.5],[139,174,-.54],[143,126,-.75],[135,147,-.59],
-    [135,145,-.51],[136,151,-.47],[133,142,-.35],[130,144,-.41],
-    [136,145,-.39],[138,147,-.32],[139,150,-.46],[135,147,-.35],
-    [84,71,-.82],[143,132,-.39],[143,132,0],[132,167,.72],
+  // Row order matches weaponType. Each row has its own anticipation,
+  // contact and recovery timing within the existing combat window.
+  let strikes, guardianArt, rivalArt;
+  const beats = [
+    [.18, .34, .72], [.12, .27, .64], [.16, .40, .72], [.10, .23, .56],
+  ];
+  const stance = [
+    [0, 2, 6, 5], [1, 4, 8, 4], [0, 1, 4, 3], [0, 0, 1, 0],
   ];
   const cutTime = () => (p.combo === 2 ? .32 : .225) + (weaponType() === 2 ? .11 : 0);
   function strikePhase() {
@@ -6582,12 +6584,9 @@
   }
   function poseAt(t) {
     if (p.dive) return 15;
-    if (weaponType() === 3) return t < .52 ? 14 : t < .8 ? 13 : 0;
-    if (t < .17) return 12;
-    if (t < .34) return 13;
-    if (t < .68) return 14;
-    if (t < .85) return weaponType() === 1 || p.combo === 1 ? 13 : 15;
-    return 0;
+    const type = weaponType();
+    const [a, b, c] = beats[type];
+    return 4 * type + (t < a ? 0 : t < b ? 1 : t < c ? 2 : 3);
   }
   function edgeLight() {
     if (D.weapon === 22 || D.weapon === 6) return "#ff803d";
@@ -6595,26 +6594,58 @@
     if (D.weapon === 7) return "#67ffbc";
     return p.combo === 2 || D.weapon === 1 ? gold : cyan;
   }
+  // Local hand and blade coordinates measured on a 200-unit pose.
+  // Replace only the short sword while travelling. The combat sheet
+  // already includes the whole weapon and both hands in every pose.
+  const grips = [
+    [132,152,166,133], [133,174,167,157], [139,135,169,111], [132,155,164,135],
+    [133,146,167,128], [132,155,166,141], [132,149,166,133], [133,153,165,137],
+    [134,154,166,137], [134,162,167,149], [139,154,169,137], [133,154,166,139],
+    [91,85,127,52], [139,137,173,124], [87,155,53,183], [134,171,165,196],
+  ];
+  function travelPose(f, type) {
+    if (D.weapon === 0 || ride) return sprite(hero, f, 0, 0, 57);
+    const [hx, hy, tx, ty] = grips[f];
+    const angle = Math.atan2(ty - hy, tx - hx);
+    const x = (hx - 100) * .285, y = (hy - 200) * .285 + 1;
+    const mask = new Path2D(), blade = new Path2D();
+    mask.rect(-50, -68, 100, 90);
+    blade.rect(-.45, -2.65, 16, 5.3);
+    mask.addPath(blade, new DOMMatrix().translate(x, y).rotate(angle * 180 / Math.PI));
+    g.save();
+    g.clip(mask, "evenodd");
+    sprite(hero, f, 0, 0, 57);
+    g.restore();
+    g.save();
+    g.translate(x, y);
+    g.rotate(type === 3 ? -.78 : angle + (type === 2 && D.weapon === 2 ? 1.21 : .82));
+    g.imageSmoothingEnabled = true;
+    const w = [20, 34, 27, 26][type];
+    if (D.weapon === 25) {
+      g.scale(-1, 1);
+      sprite(seaAtlas, 12, -w * .27, w * .2, w);
+    } else if (type === 3) gearIcon(D.weapon, -w/2, -w/2, w);
+    else gearIcon(D.weapon, -w * (D.weapon === 2 ? .35 : .23), -w * .8, w);
+    g.restore();
+  }
   function drawFighter(f, y) {
     const attacking = p.cut > 0 || p.dive;
     const t = strikePhase(), type = weaponType();
     const thrust = type === 1, bow = type === 3;
     const reach = attacking && !p.dive ? Math.sin(Math.PI*t) ** 2 : 0;
-    const [hx,hy,idle] = grips[f];
-    const dx = p.d * reach * (thrust ? 5 : 2);
-    const x = p.x + dx;
-    const u = (hx-100)*.24, v = (hy-200)*.24 + 1;
+    const striking = attacking && !p.dive && !ride;
+    const x = p.x + (striking ? p.d * stance[type][f % 4] : 0);
     const light = edgeLight();
     g.save();
     g.translate(round(x), round(y));
     g.scale(p.d,1);
     // The arc travels with the active part of the cut and trails off
     // during recovery. Keep thrusts flat and alternate the return cut.
-    const sweep = clamp((t-.14)/.61,0,1);
-    const rise = p.combo === 1 && !p.dive;
-    const angle = p.dive ? .98 : thrust ? 0 : (rise ? -1 : 1)*(-1.1 + 1.82*sweep);
+    const sweep = clamp((t - (type === 2 ? .29 : .14)) / (type === 2 ? .46 : .61), 0, 1);
+    const rise = p.combo === 1 && !p.dive && type === 0;
+
     const radius = p.dive ? 23 : p.combo === 2 ? 54 : 42;
-    if (attacking && (!bow || p.dive) && t > .12 && t < .94) {
+    if (attacking && (!bow || p.dive) && (type !== 2 || sweep > 0) && t > .12 && t < .94) {
       g.save();
       g.translate(0,-18);
       g.globalAlpha = Math.min(1,(t-.12)*9,(.94-t)*5);
@@ -6648,36 +6679,10 @@
       }
       g.restore();
     }
-    const armed = !ride && (D.weapon !== 0 || attacking);
-    g.save();
-    if (armed) {
-      // Restrict the cutout to the blade, never clip the helmet.
-      const clip = new Path2D();
-      clip.rect(-32,-55,64,65);
-      const blade = new Path2D();
-      blade.rect(-.25,-2.55,16,5.1);
-      clip.addPath(blade,new DOMMatrix().translate(u,v).rotate(idle*180/Math.PI));
-      g.clip(clip,"evenodd");
-    }
-    sprite(hero,f,0,0,48);
-    g.restore();
-    if (armed) {
-      g.translate(u,v);
-      const length = bow ? 25 : thrust ? 45+13*reach : type===2 ? 33 : 24;
-      const swing = attacking && f!==12 && f!==0;
-      const rest = f===12 && thrust ? -1.2 : idle;
-      const direction = swing ? angle : rest;
-      g.rotate(bow ? -.78 : (type === 2 ? 1.25 : .83) + direction);
-      const size = length * (type === 2 ? 1.05 : bow ? 1.08 : .89);
-      g.imageSmoothingEnabled = true;
-      // The trident points up-left on its original atlas.
-      if (D.weapon === 25) {
-        g.scale(-1, 1);
-        sprite(seaAtlas, 12, -size*.27, size*.20, size);
-      } else gearIcon(D.weapon, bow ? -size/2 : -size*(type === 2 ? .35 : .23),
-        bow ? -size/2 : -size*.8, size);
-      if (attacking && bow) sparkle(0,0,3+reach*3,light);
-    }
+    if (striking) {
+      sprite(strikes, f, 0, 0, 57);
+      if (bow && f === 14) sparkle(17, -21, 2 + reach * 3, light);
+    } else travelPose(f, type);
     g.restore();
   }
   function bloodHUD() {
@@ -6750,10 +6755,10 @@
     rect(0, 0, W, H, "#080c26ae");
     panel(12, 108, 456, 151);
     if (dialog.i === 20) face(22, 122, 114, 0);
-    else if (dialog.i >= 21) sprite(kindred, (dialog.i - 21) * 4, 77, 232, 110);
+    else if (dialog.i >= 21) sprite(guardianArt[3], (dialog.i - 20) * 4, 77, 232, 110);
     else if (dialog.i >= 16) sprite(kindred, dialog.i - 4, 77, 232, 110);
     else if (dialog.i >= 13)
-      sprite(seaAtlas, (dialog.i - 13) * 4, 78, 232, 113);
+      sprite(guardianArt[(dialog.i - 3) >> 2], ((dialog.i - 3) % 4) * 4, 78, 232, 113);
     else if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
     else if (dialog.i === 9) actor(4, 22, 122, 114);
     else portraitW(dialog.i, 22, 122, 114);
@@ -9079,7 +9084,7 @@
     sprite(
       hero,
       p.rope
-        ? 4
+        ? 12 + (Math.floor(time * 6) % 2)
         : !p.ground
           ? 2
           : abs(p.v) > 10
@@ -9087,7 +9092,7 @@
             : 0,
       p.x,
       p.y,
-      48,
+      57,
       p.d,
     );
     g.restore();
@@ -12625,6 +12630,7 @@
     if (!fall && D.armour === 13)
       for (let e of foes)
         if (abs(e.x - p.x) < 85 && abs(e.y - p.y) < 40) frost(e);
+    p.recoil = .13;
     p.hp--;
     if (!p.hp && learned(5) && !battle.last) {
       battle.last = true;
@@ -12753,6 +12759,7 @@
       "buffer",
       "inv",
       "cut",
+      "recoil",
       "chain",
       "bolt",
       "queue",
@@ -13232,6 +13239,7 @@
           fire(e.x, c.y, speed * Math.cos(t), speed * Math.sin(t), true);
         }
       e.cast = null;
+      e.release = .21;
       e.cd = 0.68;
       e.special = (e.rank === 3 ? 2.4 : 3.6) * [1.25, 1, 0.8][D.difficulty];
       sample("hit", 0.73, 0.7);
@@ -13283,6 +13291,7 @@
       }
       e.cd -= dt * [0.81, 1, 1.18][D.difficulty];
       e.hurt -= dt;
+      if (e.release > 0) e.release -= dt;
       tactics(e, dt, dx, dir, dist);
       const casting = e.boss && bossTurn(e, dt);
       if (!casting) {
@@ -14918,6 +14927,40 @@
   function arch(x, y, lit) {
     doorway(x, y, lit ? 3 : 2, 66);
   }
+  // Rows follow the enemy behaviour index in each region. Guardians
+  // have one row per chapter, independent of their underlying AI.
+  const enemiesByRegion = [
+    [0, 1, 2, 2, 3, 4, 5, 6],
+    [7, 9, 8, 8, 10, 9, 10, 6],
+    [11, 12, 11, 13, 13, 12, 11, 13],
+    [14, 15, 16, 16, 14, 16, 16, 15],
+    [17, 18, 19, 19, 17, 18, 17, 19],
+  ];
+  function opponentRow(e) {
+    return e.boss ? chapterIndex() :
+      enemiesByRegion[region < 0 ? 0 : 1 + Math.floor(region / 3)][e.k];
+  }
+  function opponentPose(e) {
+    if (e.hurt > 0) return 3;
+    if (e.rush > 0 || e.release > 0) return 2;
+    if (e.wind > 0 || e.cast) return 1;
+    return 0;
+  }
+  function drawOpponent(e) {
+    const row = opponentRow(e), pose = opponentPose(e);
+    const sheet = (e.boss ? guardianArt : rivalArt)[row >> 2];
+    const size = e.boss ? (e.h >= 60 ? 96 : 79)
+      : [49, 48, 56, 80, 49, 45, 54, 48][e.k];
+    const flying = e.k === 1 || e.k === 5 || e.k === 7;
+    const bob = pose || e.chill > 0 ? 0 :
+      Math.sin(time * (flying ? 8 : 6) + (e.phase || 0)) * (flying ? 2 : .85);
+    const kick = pose === 3 ? -3 : pose === 2 ? 3 : 0;
+    g.save();
+    if (pose === 3 && e.hurt > .095) g.filter = "brightness(155%)";
+    sprite(sheet, (row % 4) * 4 + pose, e.x + e.d * kick,
+      e.y + Math.min(0, bob), size, e.d);
+    g.restore();
+  }
   function scene() {
     if (region >= 0) woodBG();
     else if (chamber) {
@@ -15106,59 +15149,7 @@
         abs(e.x - cam.x - 240) < 320 &&
         abs(e.y - cam.y - 135) < 225
       ) {
-        let f =
-          e.wind > 0
-            ? 2
-            : e.rush > 0
-              ? 3
-              : Math.floor(time * (e.k === 1 ? 10 : 6)) % 4;
-        if (e.k >= 2 && e.wind <= 0 && e.rush <= 0) f %= 2;
-        if (e.hurt > 0) g.filter = "brightness(220%)";
-        sprite(
-          region >= 9
-            ? kindred
-            : region >= 6
-              ? seaAtlas
-              : region >= 3
-                ? emberAtlas
-                : region >= 0
-                  ? forest
-                  : e.k < 4
-                    ? beasts
-                    : wild,
-          (region >= 9
-            ? e.boss
-              ? region - 9
-              : [0, 1, 2, 2, 2, 1, 0, 2][e.k]
-            : region >= 6
-              ? e.boss
-                ? region - 6
-                : e.k === 0
-                  ? 0
-                  : e.k === 1
-                    ? 1
-                    : 2
-              : region >= 3
-                ? e.boss
-                  ? region - 3
-                  : [0, 1, 0, 2, 2, 1, 0, 2][e.k]
-                : region >= 0
-                  ? e.boss
-                    ? region
-                    : [0, 2, 1, 1, 3, 2, 3, 2][e.k]
-                  : e.k % 4) *
-            4 +
-            f,
-          e.x,
-          e.y,
-          e.boss
-            ? e.k === 3
-              ? 78
-              : 65
-            : [40, 43, 47, 78, 43, 39, 47, 42][e.k],
-          -e.d,
-        );
-        g.filter = "none";
+        drawOpponent(e);
         if (e.wind > 0) {
           rect(e.x - 5, e.y - e.h - 21, 10, 13, ink);
           text("!", e.x, e.y - e.h - 10, 13, gold);
@@ -15218,11 +15209,12 @@
     sprite(beasts, 4 + (Math.floor(clock * 8) % 4), pip.x, birdY, 26, -p.d);
     rect(pip.x - 5, birdY - 10, 10, 2, gold);
     rect(pip.x - 7 * p.d, birdY - 9, 3, 5, gold);
-    if (p.inv <= 0 || Math.floor(time * 14) % 2) {
+    if (p.recoil > 0 || p.inv <= 0 || Math.floor(time * 14) % 2) {
       const f = p.dive || p.cut
         ? poseAt(strikePhase())
+        : p.recoil > 0 ? 14
         : p.rope
-          ? 4 + (Math.floor(time * 6) % 2)
+          ? 12 + (Math.floor(time * 6) % 2)
           : !p.ground
             ? p.u < 0
               ? 2
@@ -15240,7 +15232,7 @@
         g.translate(-p.x, -p.y + 18);
       }
       drawFighter(
-        ride?.duck ? 1 : seaLevel() && !p.cut && !p.dive
+        ride?.duck ? 1 : seaLevel() && !p.cut && !p.dive && !p.recoil
           ? 4 + (Math.floor(time * 7) % 8) : f,
         p.y + (f || p.cut ? 0 : Math.sin(time * 4) * 0.65),
       );
@@ -15600,7 +15592,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("RUNE STEEL   •   R9J", 0, 256, 8, "#e2d4b8");
+    text("VALKYRIE REBORN   •   R9K", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -15788,23 +15780,26 @@
     draw();
     requestAnimationFrame(loop);
   }
-  Promise.all(
-    [
-      "art/alice.png",
+  // Bound simultaneous decodes on memory-constrained devices. Keep the
+  // original sheet order even when requests complete out of order.
+  function artQueue() {
+    const files = [
+      "art/starlight.webp",
+      "art/valkyrie.webp",
       "art/foes.png",
       "art/fjord.png",
       "art/hall.png",
       "art/ice.png",
       "art/world.png",
       "art/wood.png",
-      "art/wild.png",
+      "art/rival0.webp",
       "art/portrait.png",
       "art/village.png",
       "art/cast.png",
       "art/continent.webp",
       "art/whisper.webp",
       "art/locals.webp",
-      "art/forest.webp",
+      "art/rival1.webp",
       "art/gear.webp",
       "art/wardrobe.webp",
       "art/embermap.webp",
@@ -15814,7 +15809,6 @@
       "art/bell.webp",
       "art/abyss.webp",
       "art/tide.webp",
-      "art/starlight.webp",
       "art/spoils.webp",
       "art/kindred.webp",
       "art/homeland.webp",
@@ -15836,22 +15830,41 @@
       "art/masonry.webp",
       "art/roots.webp",
       "art/materials.webp",
-    ].map((src, _, files) => {
-      const img = new Image();
-      artCount = files.length;
-      img.src = src;
-      return img.decode().then(() => {
+      "art/strikes.webp",
+      ...[0, 1, 2, 3].map(i => "art/guardian" + i + ".webp"),
+      ...[2, 3, 4].map(i => "art/rival" + i + ".webp"),
+    ];
+    artCount = files.length;
+    const images = new Array(artCount);
+    let next = 0;
+    async function worker() {
+      while (next < artCount) {
+        const i = next++, src = files[i];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const img = new Image();
+          img.src = attempt ? src + "?retry=1" : src;
+          try {
+            await img.decode();
+            images[i] = img;
+            break;
+          } catch (error) {
+            if (attempt) throw new Error("Unable to decode " + src, { cause: error });
+          }
+        }
         readyArt++;
-        if (src === "art/starlight.webp") cover = img;
-        // Paint the opening while large stage atlases are still decoding.
-        // Begin requests stay queued until the regular game loop starts.
-        if (cover) titleScreen();
-        return img;
-      });
-    }),
-  )
-    .then((images) => {
+        if (src === "art/starlight.webp") cover = images[i];
+        if (cover && (readyArt % 6 === 0 || readyArt === artCount || images[i] === cover)) {
+          titleScreen();
+        }
+      }
+    }
+    return { images, worker };
+  }
+  const artworkQueue = artQueue();
+  Promise.all(Array.from({ length: 4 }, artworkQueue.worker))
+    .then(() => {
       [
+        cover,
         hero,
         beasts,
         sky,
@@ -15876,7 +15889,6 @@
         seaMap,
         seaBG,
         seaAtlas,
-        cover,
         spoils,
         kindred,
         homeland,
@@ -15898,7 +15910,10 @@
         masonry,
         barkArt,
         materials,
-      ] = images;
+        strikes,
+        ...guardianArt
+      ] = artworkQueue.images;
+      rivalArt = [wild, forest, ...guardianArt.splice(4)];
       icons = cutoutSheet(icons, false);
       emberItems = cutoutSheet(emberItems, true);
       requestAnimationFrame(loop);
