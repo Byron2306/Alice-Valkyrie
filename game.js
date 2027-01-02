@@ -3030,19 +3030,10 @@
     "The river’s moving again. A brass diving bell just surfaced with a message etched into the glass. “Don’t follow the lights.” Naturally, Alice has already packed.",
   ];
   function emberIcon(i, x, y, w) {
-    const a = emberItems.width / 3,
-      b = emberItems.height / 3;
-    g.drawImage(
-      emberItems,
-      (i % 3) * a,
-      Math.floor(i / 3) * b,
-      a,
-      b,
-      x,
-      y,
-      w,
-      w,
-    );
+    const row = Math.floor(i / 3);
+    const top = [0, 276, 537, 900];
+    g.drawImage(emberItems, (i % 3) * 300 + 2, top[row] + 2,
+      296, top[row+1] - top[row] - 4, x, y, w, w);
   }
   function eastMap() {
     if (state === "map") backStage = stage;
@@ -3909,7 +3900,7 @@
         E.ore[a.kind] += 2;
         saveRPG();
         tell("+2 " + metal[a.kind]);
-        burst(a.x, a.y - 10, gold);
+        burst(a.x, a.y - 10, gold, 12, true);
         sample("hit", 0.67);
       }
     for (let pit of pits)
@@ -4005,7 +3996,7 @@
         abs(a.y - cam.y - 135) < 170
       ) {
         emberIcon(a.kind + 3, a.x - 15, a.y - 30, 30);
-        gem(a.x, a.y - 38 + Math.sin(clock * 4) * 3, 4, white);
+        sparkle(a.x + 6, a.y - 21, 2.5 + 1.5 * Math.sin(clock * 4), white);
       }
     for (let a of devices) {
       if (region !== 3)
@@ -6553,61 +6544,139 @@
         );
     g.restore();
   }
-  function drawWeapon() {
-    if (weaponType() === 0 && D.weapon === 0) return;
-    const type = weaponType(),
-      dir = p.d,
-      x = p.x + dir * 9,
-      y = p.y - 17;
+  // The forge sheet has two short rows of items above taller portraits.
+  // Key just the navy matte on item rows once, never the portrait shadows.
+  function cutoutSheet(img, forge) {
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, c.width, forge ? 537 : c.height);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const d = Math.max(data[i], data[i+1], Math.abs(data[i+2] - (forge ? 24 : 44)));
+      const alpha = clamp((d - (forge ? 25 : 14)) / 24, 0, 1);
+      data[i+3] = 255 * alpha;
+      if (alpha && alpha < 1) {
+        data[i] /= alpha;
+        data[i+1] /= alpha;
+        data[i+2] = (data[i+2] - (1-alpha) * (forge ? 24 : 44)) / alpha;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return c;
+  }
+
+  // Grip centres in a 200-unit pose. Clip the painted starter blade at
+  // its guard when the player changes weapons, preserving the gauntlet.
+  const grips = [
+    [137,147,-.5],[139,174,-.54],[143,126,-.75],[135,147,-.59],
+    [135,145,-.51],[136,151,-.47],[133,142,-.35],[130,144,-.41],
+    [136,145,-.39],[138,147,-.32],[139,150,-.46],[135,147,-.35],
+    [84,71,-.82],[143,132,-.39],[143,132,0],[132,167,.72],
+  ];
+  const cutTime = () => (p.combo === 2 ? .32 : .225) + (weaponType() === 2 ? .11 : 0);
+  function strikePhase() {
+    return p.dive ? .66 : clamp(1 - p.cut / cutTime(), 0, 1);
+  }
+  function poseAt(t) {
+    if (p.dive) return 15;
+    if (weaponType() === 3) return t < .52 ? 14 : t < .8 ? 13 : 0;
+    if (t < .17) return 12;
+    if (t < .34) return 13;
+    if (t < .68) return 14;
+    if (t < .85) return weaponType() === 1 || p.combo === 1 ? 13 : 15;
+    return 0;
+  }
+  function edgeLight() {
+    if (D.weapon === 22 || D.weapon === 6) return "#ff803d";
+    if (D.weapon === 24) return "#dd87ff";
+    if (D.weapon === 7) return "#67ffbc";
+    return p.combo === 2 || D.weapon === 1 ? gold : cyan;
+  }
+  function drawFighter(f, y) {
+    const attacking = p.cut > 0 || p.dive;
+    const t = strikePhase(), type = weaponType();
+    const thrust = type === 1, bow = type === 3;
+    const reach = attacking && !p.dive ? Math.sin(Math.PI*t) ** 2 : 0;
+    const [hx,hy,idle] = grips[f];
+    const dx = p.d * reach * (thrust ? 5 : 2);
+    const x = p.x + dx;
+    const u = (hx-100)*.24, v = (hy-200)*.24 + 1;
+    const light = edgeLight();
     g.save();
-    g.translate(x, y);
-    g.scale(dir, 1);
-    if (type === 3) {
-      g.strokeStyle =
-        D.weapon === 24 ? "#df80ff" : D.weapon === 7 ? "#6cffb0" : gold;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(-2, 0, 16, -1.15, 1.15);
-      g.stroke();
-      wire(4, -15, 4, 15, white);
-    } else {
-      g.rotate(p.cut ? (type === 1 ? 0 : 1.2 - 7 * p.cut) : -1.2);
-      const length = p.cut ? (type === 1 ? 62 : type === 2 ? 35 : 33) : 24;
-      wire(-4, 0, length, 0, ink, 5);
-      wire(-4, 0, length, 0, type === 0 ? cyan : gold, 3);
-      if (type === 2)
-        poly(
-          D.weapon === 6 ? "#ff7138" : white,
-          length - 7,
-          -11,
-          length + 6,
-          -15,
-          length + 9,
-          0,
-          length + 6,
-          15,
-          length - 7,
-          11,
-          length - 2,
-          0,
-        );
-      else
-        poly(
-          D.weapon === 22
-            ? "#ff742e"
-            : D.weapon === 25 ||
-                D.weapon === 23 ||
-                D.weapon === 4 ||
-                D.weapon === 5
-              ? cyan
-              : white,
-          length - 6,
-          -4,
-          length + 9,
-          0,
-          length - 6,
-          4,
-        );
+    g.translate(round(x), round(y));
+    g.scale(p.d,1);
+    // The arc travels with the active part of the cut and trails off
+    // during recovery. Keep thrusts flat and alternate the return cut.
+    const sweep = clamp((t-.14)/.61,0,1);
+    const rise = p.combo === 1 && !p.dive;
+    const angle = p.dive ? .98 : thrust ? 0 : (rise ? -1 : 1)*(-1.1 + 1.82*sweep);
+    const radius = p.dive ? 23 : p.combo === 2 ? 54 : 42;
+    if (attacking && (!bow || p.dive) && t > .12 && t < .94) {
+      g.save();
+      g.translate(0,-18);
+      g.globalAlpha = Math.min(1,(t-.12)*9,(.94-t)*5);
+      if (thrust && !p.dive) {
+        const tip = 32+36*Math.sin(Math.PI*t);
+        for (let side of [-1,1])
+          poly(light+"ac", 10,side*8,tip,0,tip-18,side*5);
+        sparkle(tip,0,5,white);
+      } else {
+        if (p.dive) g.rotate(.66);
+        if (rise) g.scale(1,-1);
+        const head = -1.2 + 2*sweep;
+        const span = Math.min(1.85,.1 + sweep*2.7);
+        for (const [offset,width,color] of [[0,13,light+"45"],[0,7,light],[0,2,white],[-10,1.5,light]]) {
+          g.fillStyle = color;
+          g.beginPath();
+          for (let j=0;j<=40;j++) {
+            const q = j<=20 ? j/20 : (40-j)/20;
+            const a = head - span*(1-q);
+            const r = radius + offset - (j>20 ? width*Math.sin(Math.PI*q*.88)*q : 0);
+            g.lineTo(r*Math.cos(a), r*.68*Math.sin(a));
+          }
+          g.closePath();
+          g.fill();
+        }
+        for (let i=0;i<8;i++) {
+          const a = head - span*(i/8);
+          const r = radius + 2 + (i*7%9)*sweep;
+          sparkle(r*Math.cos(a),r*.68*Math.sin(a),i%3 ? 1.2 : 2.6,i%2 ? white : light);
+        }
+      }
+      g.restore();
+    }
+    const armed = !ride && (D.weapon !== 0 || attacking);
+    g.save();
+    if (armed) {
+      // Restrict the cutout to the blade, never clip the helmet.
+      const clip = new Path2D();
+      clip.rect(-32,-55,64,65);
+      const blade = new Path2D();
+      blade.rect(-.25,-2.55,16,5.1);
+      clip.addPath(blade,new DOMMatrix().translate(u,v).rotate(idle*180/Math.PI));
+      g.clip(clip,"evenodd");
+    }
+    sprite(hero,f,0,0,48);
+    g.restore();
+    if (armed) {
+      g.translate(u,v);
+      const length = bow ? 25 : thrust ? 45+13*reach : type===2 ? 33 : 24;
+      const swing = attacking && f!==12 && f!==0;
+      const rest = f===12 && thrust ? -1.2 : idle;
+      const direction = swing ? angle : rest;
+      g.rotate(bow ? -.78 : (type === 2 ? 1.25 : .83) + direction);
+      const size = length * (type === 2 ? 1.05 : bow ? 1.08 : .89);
+      g.imageSmoothingEnabled = true;
+      // The trident points up-left on its original atlas.
+      if (D.weapon === 25) {
+        g.scale(-1, 1);
+        sprite(seaAtlas, 12, -size*.27, size*.20, size);
+      } else gearIcon(D.weapon, bow ? -size/2 : -size*(type === 2 ? .35 : .23),
+        bow ? -size/2 : -size*.8, size);
+      if (attacking && bow) sparkle(0,0,3+reach*3,light);
     }
     g.restore();
   }
@@ -12508,16 +12577,40 @@
     once([7, 10, 9, 4][n]);
     once(60);
   }
-  function burst(x, y, color, count = 9) {
-    for (let i = 0; i < count; i++)
+  function drawParticles() {
+    g.save();
+    for (const a of fx) {
+      if (Math.abs(a.x-cam.x-W/2)>W/2+30 || Math.abs(a.y-cam.y-H/2)>H/2+30) continue;
+      const q = clamp(a.life/a.duration,0,1);
+      g.globalAlpha = Math.min(1,q*2);
+      if (a.flash) {
+        sparkle(a.x,a.y,q*16,a.color+"80");
+        sparkle(a.x,a.y,q*10,white);
+      } else if (a.star) {
+        sparkle(a.x,a.y,q*3.5,a.color);
+      } else {
+        const tail = q * (a.hit ? .065 : .028);
+        wire(a.x-a.v*tail,a.y-a.u*tail,a.x,a.y,a.color,1.9*q);
+        wire(a.x-a.v*tail*.4,a.y-a.u*tail*.4,a.x,a.y,white,q);
+      }
+    }
+    g.restore();
+  }
+  function burst(x, y, color, count = 9, hit = false) {
+    if (hit) fx.push({x,y,color,v:0,u:0,life:.115,duration:.115,flash:true});
+    for (let i = 0; i < count; i++) {
+      const duration = .16 + Math.random()*.26;
       fx.push({
+        duration,hit,star:i%4===0,
         x,
         y,
         color,
-        v: Math.random() * 175 - 88,
-        u: -Math.random() * 135,
-        life: 0.16 + Math.random() * 0.26,
+        v: hit ? Math.cos(i*2.4)*143 : Math.random()*175-88,
+        u: hit ? Math.sin(i*2.4)*119-38 : -Math.random()*135,
+        life: duration,
       });
+    }
+    if (fx.length>220) fx.splice(0,fx.length-220);
   }
   function hurt(fall = false) {
     if (state !== "play" || (!fall && p.inv > 0)) return;
@@ -12572,7 +12665,7 @@
     e.hurt = 0.14;
     freeze = 0.045;
     shake = 2;
-    burst(e.x, e.y - e.h * 0.6, e.hp > 0 ? white : gold);
+    burst(e.x, e.y - e.h * 0.6, e.hp > 0 ? edgeLight() : gold, 13, true);
     sample("hit", e.k === 3 ? 0.66 : 1.12, 1.55);
     playNote(e.hp > 0 ? 160 : 480, 0.1, "triangle");
     if (e.hp <= 0) {
@@ -12844,7 +12937,7 @@
       p.queue = 0;
       p.combo = p.chain ? (p.combo + 1) % 3 : 0;
       p.chain = 0.61;
-      p.cut = (p.combo === 2 ? 0.32 : 0.225) + (weaponType() === 2 ? 0.11 : 0);
+      p.cut = cutTime();
       battle.flame = false;
       if (weaponType() === 3 && !(!seaLevel() && held("down") && !p.ground)) {
         for (let slope of D.weapon === 7 ? [-68, 0, 68] : [0]) {
@@ -14200,7 +14293,19 @@
       } catch {}
     }
   }
-  g.scale(2, 2);
+  // Draw large screens directly from the source atlases at 3x or 4x.
+  // Keep small devices at the original backing resolution.
+  function fitArt() {
+    const scaleArt = clamp(Math.ceil((canvas.clientWidth || 960) / W), 2, 4);
+    if (canvas.width === W * scaleArt && canvas.height === H * scaleArt &&
+        g.getTransform?.().a === scaleArt) return;
+    canvas.width = W * scaleArt;
+    canvas.height = H * scaleArt;
+    g.scale(scaleArt, scaleArt);
+    g.imageSmoothingEnabled = false;
+  }
+  fitArt();
+  window.addEventListener("resize", fitArt);
   const rect = (x, y, w, h, c) => {
     g.fillStyle = c;
     g.fillRect(round(x), round(y), round(w), round(h));
@@ -14272,6 +14377,8 @@
     g.save();
     g.translate(round(x), round(y));
     g.scale(d, 1);
+    // Alpha-aware downsampling preserves fine highlights and dark outlines.
+    g.imageSmoothingEnabled = true;
     g.drawImage(
       img,
       (f % 4) * 320,
@@ -15076,22 +15183,26 @@
         continue;
       }
       if (s.arrow) {
-        const d = Math.sign(s.v);
-        wire(s.x - 14 * d, s.y, s.x, s.y, gold, 2);
-        poly(
-          white,
-          s.x + 4 * d,
-          s.y,
-          s.x - 3 * d,
-          s.y - 3,
-          s.x - 3 * d,
-          s.y + 3,
-        );
+        g.save();
+        g.translate(s.x, s.y);
+        g.rotate(Math.atan2(s.u, s.v));
+        poly(edgeLight()+"70", -34,0,-10,-2,0,0,-10,2);
+        poly(edgeLight(), -16,-3,-10,-1,-10,1,-16,3,-14,0);
+        wire(-15,0,0,0,gold,1.5);
+        poly(white, 4, 0, -3, -3, -3, 3);
+        g.restore();
         continue;
       }
-      let c = s.evil ? "#ff4e49" : cyan;
-      gem(s.x, s.y, 7, c);
-      rect(s.x - Math.sign(s.v) * 9, s.y, 3, 2, c);
+      const c = s.evil ? "#ff4e49" : cyan;
+      g.save();
+      g.translate(s.x, s.y);
+      g.rotate(Math.atan2(s.u, s.v));
+      const pulse = Math.sin(time * 24 + s.x * .1);
+      poly(c+"50", -24,0, -3,-6, 6,0, -3,6);
+      poly(c, -16,-2, -3,-4, 6,0, -3,4, -16,2, -8,0);
+      sparkle(0,0,4.5+pulse,white);
+      sparkle(-12,4*pulse,1.8,c);
+      g.restore();
     }
     bloodFX();
     if (!chamber) stranded();
@@ -15108,23 +15219,19 @@
     rect(pip.x - 5, birdY - 10, 10, 2, gold);
     rect(pip.x - 7 * p.d, birdY - 9, 3, 5, gold);
     if (p.inv <= 0 || Math.floor(time * 14) % 2) {
-      let f = p.dive
-        ? 15
-        : p.cut > 0.18
-          ? 12
-          : p.cut
-            ? 13 + (p.combo === 2 ? 1 : 0)
-            : p.rope
-              ? 4 + (Math.floor(time * 6) % 2)
-              : !p.ground
-                ? p.u < 0
-                  ? 2
-                  : 3
-                : abs(p.v) > 12
-                  ? 4 + (Math.floor(time * 12) % 8)
-                  : held("down")
-                    ? 1
-                    : 0;
+      const f = p.dive || p.cut
+        ? poseAt(strikePhase())
+        : p.rope
+          ? 4 + (Math.floor(time * 6) % 2)
+          : !p.ground
+            ? p.u < 0
+              ? 2
+              : 3
+            : abs(p.v) > 12
+              ? 4 + (Math.floor(time * 12) % 8)
+              : held("down")
+                ? 1
+                : 0;
       if (p.ground) rect(p.x - 10, p.y - 1, 20, 2, "#15102fa0");
       if (seaLevel()) {
         g.save();
@@ -15132,17 +15239,10 @@
         g.rotate(p.d * clamp(abs(p.v) / 210, 0, 0.82));
         g.translate(-p.x, -p.y + 18);
       }
-      sprite(
-        hero,
-        seaLevel() && !p.cut
-          ? 4 + (Math.floor(time * 7) % 8)
-          : ride?.duck
-            ? 1
-            : f,
-        p.x,
-        p.y + (f ? 0 : Math.sin(time * 4) * 0.65),
-        48,
-        p.d,
+      drawFighter(
+        ride?.duck ? 1 : seaLevel() && !p.cut && !p.dive
+          ? 4 + (Math.floor(time * 7) % 8) : f,
+        p.y + (f || p.cut ? 0 : Math.sin(time * 4) * 0.65),
       );
       if (seaLevel()) g.restore();
       if (D.armour !== 8) {
@@ -15162,24 +15262,8 @@
               tone,
             );
       }
-      if (!ride) drawWeapon();
-      if ((p.cut > 0.04 && weaponType() !== 3) || p.dive) {
-        g.save();
-        g.translate(p.x, p.y - 18);
-        g.scale(p.d, 1);
-        if (p.dive) g.rotate(Math.PI / 2);
-        let r = p.dive ? 25 : p.combo === 2 ? 54 : 41;
-        for (let i = 0; i < 3; i++) {
-          g.lineWidth = [6, 3, 1][i];
-          g.strokeStyle = ["#1988ea99", cyan, white][i];
-          g.beginPath();
-          g.arc(0, 0, r - i * 2, -0.84, 0.43);
-          g.stroke();
-        }
-        g.restore();
-      }
     }
-    for (let a of fx) rect(a.x, a.y, 2, 2, a.color);
+    drawParticles();
     for (let x = westEdge(); x < worldW; x += 8) {
       let y = worldH - 7 + Math.sin(time * 3 + x) * 2;
       rect(x, y, 8, 50, "#217ca8");
@@ -15516,7 +15600,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("LIGHT AND SHADE   •   R9I", 0, 256, 8, "#e2d4b8");
+    text("RUNE STEEL   •   R9J", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -15815,6 +15899,8 @@
         barkArt,
         materials,
       ] = images;
+      icons = cutoutSheet(icons, false);
+      emberItems = cutoutSheet(emberItems, true);
       requestAnimationFrame(loop);
     })
     .catch((e) => {
