@@ -905,9 +905,9 @@
     }
     const aliceTalking = speech?.bank === "voices/star";
     if (aliceTalking) face(137, 46, 96, 0);
-    else if (i === -1 || i === 9) actor(i === -1 ? 3 : 4, 137, 46, 96);
-    else if (i >= 16) sprite(kindred, i - 4, 185, 143, 96);
-    else portraitW(i, 137, 46, 96);
+    else if (i === 9) raven(185, 137, 94, 1, speech ? "talk" : "hover");
+    else citizen([0, 16, 17, 20, 26, 24][friend], 185, 143, 106, 1,
+      speech ? "talk" : "idle");
     text(title, 241, 60, 15, gold, "left", "Georgia");
     printLines(
       aliceTalking ? speech.line : cue(bondLine())[2],
@@ -1337,7 +1337,7 @@
   function letter(n) {
     const [title, need, tip, gift, effect, body] = vaults[n],
       got = echoes.has(n);
-    actor(4, 28, 55, 93);
+    citizen(33, 74, 147, 98, 1, got ? "talk" : "idle");
     text(names[n], 137, 65, 10, cyan, "left");
     text(title, 137, 86, 16, gold, "left", "Georgia");
     printLines(
@@ -1525,14 +1525,95 @@
     );
     rect(20, 172, 438, 1, gold);
     if (i < 0) face(23, 180, 61, 12);
-    else actor(i, 23, 180, 61);
+    else drawSpeaker(i, 23, 180, 61, true);
     text(sp.toUpperCase(), 94, 191, 11, gold, "left");
     printLines(speech?.line || "", 94, 207, 350, 10);
     text("ENTER / TAP • NEXT", 452, 242, 9, cyan, "right");
   }
+  // The first sixteen rows follow missing[] so a rescued traveller keeps
+  // the same identity in the street at home. The remaining rows are actors.
+  let people, pipArt;
+  const hosts = [32, 17, 20, 22, 26];
+  const residents = [
+    [16, 23, 35], [32, 34, 35], [21, 20, 35], [22, 35, 23],
+    [17, 23, 34], [18, 23, 35], [19, 34, 23], [20, 21, 35],
+    [21, 20, 23], [35, 21, 20], [34, 22, 32], [22, 32, 34],
+    [32, 34, 22], [25, 35, 23], [35, 26, 25], [25, 35, 24],
+  ];
+  const localActor = (id, n) => residents[id][n % 3];
+  function drawSpeaker(i, x, y, size, active) {
+    if (i === 4)
+      raven(x + size / 2, y + size, size, 1, active ? "talk" : "hover");
+    else if (i >= 0 && i < 4)
+      citizen([32, 21, 22, 16][i], x + size / 2, y + size,
+        size * 1.06, 1, active ? "talk" : "idle");
+    else actor(i, x, y, size);
+  }
+  function citizenPose(id, mode, phase) {
+    if (mode === "shoot") return 3;
+    if (mode === "walk") return [1, 0, 2, 0][Math.floor(phase * 7) % 4];
+    if (mode === "talk" && id !== 26)
+      return phase % 1.65 < .94 ? 3 : 0;
+    return 0;
+  }
+  function citizen(id, x, y, size, d = 1, mode = "idle", offset = 0) {
+    const phase = clock + id * .41 + offset;
+    const pose = citizenPose(id, mode, phase);
+    // A shallow breath and a nod about the planted feet keep the stance
+    // distinct from a stride, including when dialogue pauses the level.
+    const breathe = mode === "walk" ? 0 : Math.sin(phase * 3.1) * .014;
+    const nod = mode === "talk" ? Math.sin(phase * 8) * .036 : 0;
+    g.save();
+    g.translate(round(x), round(y));
+    g.scale(d || 1, 1 + breathe);
+    g.rotate(nod);
+    sprite(people[id >> 2], (id % 4) * 4 + pose, 0, 0, size);
+    g.restore();
+  }
+  function greet(id, x, y, size) {
+    const near = abs(p.x - x) < 62 && abs(p.y - y) < 42;
+    citizen(id, x, y, size, p.x < x ? -1 : 1, near ? "talk" : "idle");
+  }
+  function raven(x, y, size, d, mode) {
+    const beat = Math.floor(clock * 12);
+    const frame = mode === "heal" ? 14 + ((beat >> 1) % 2)
+      : mode === "talk" ? 12 + ((beat >> 1) % 2)
+      : mode === "hop" ? 8 + (beat % 4)
+      : mode === "flight" ? 4 + (beat % 4)
+      : [0, 1, 2, 3, 2, 1][beat % 6];
+    const lift = mode === "hover" ? 2 * Math.sin(clock * 6)
+      : mode === "hop" ? -abs(Math.sin(clock * 9)) * 3 : 0;
+    sprite(pipArt, frame, x, y + lift, size, d);
+  }
+  function pipMode() {
+    if (pip.heal > 0) return "heal";
+    if (speech?.role === 4 || speech?.bank === "voices/pip") return "talk";
+    if (ride || abs(p.v) > 30 || abs(p.u) > 65) return "flight";
+    return pip.hopping && pip.rest > 2 ? "hop" : "hover";
+  }
+  function companion() {
+    const mode = pipMode();
+    const d = mode === "flight" ? p.d : Math.sign(p.x - pip.x) || p.d;
+    raven(pip.x, pip.y, 32, d, mode);
+    if (mode === "heal") {
+      for (let i = 0; i < 5; i++) {
+        const t = (1 - pip.heal + i / 5) % 1;
+        sparkle(pip.x + (p.x - pip.x) * t + Math.sin(t * 9) * 4,
+          pip.y - 10 + (p.y - pip.y - 4) * t, 2.8, i % 2 ? cyan : gold);
+      }
+    }
+  }
   function pipUpdate(dt) {
+    pip.heal = Math.max(0, (pip.heal || 0) - dt);
+    const perch = p.ground && !ride && !seaLevel() && !p.cut && !pip.heal &&
+      abs(p.v) < 1 && !p.rope && speech?.role !== 4 && speech?.bank !== "voices/pip";
+    pip.rest = perch ? (pip.rest || 0) + dt : 0;
+    const hop = pip.rest > 1.65 && !p.ground?.slope &&
+      p.x - 35 >= p.ground.x && p.x + 35 <= p.ground.x + p.ground.w;
+    pip.hopping = hop;
+
     pip.x += (p.x - p.d * 29 - pip.x) * dt * 6;
-    pip.y += (p.y - 44 - pip.y) * dt * 7;
+    pip.y += (p.y - (hop ? 0 : 44) - pip.y) * dt * 9;
     if (
       !speech &&
       caches.some((c) => !c.open && abs(c.x - p.x) < 108 && abs(c.y - p.y) < 35)
@@ -1540,6 +1621,8 @@
       once(66);
     if (p.hp > 0 && p.hp <= 2 && pip.aid) {
       pip.aid--;
+      pip.heal = 1;
+      pip.rest = 0;
       p.hp = Math.min(
         maxHP(),
         p.hp + (pair(3) ? 3 : 2) + Number(bond(5, 2)) + Number(charter(4, 1)),
@@ -1767,7 +1850,7 @@
     if (!speech) return;
     const y = p.y - cam.y < 133 ? 167 : 54;
     panel(72, y, 336, 55);
-    if (speech.role >= 0) actor(speech.role, 77, y + 4, 47);
+    if (speech.role >= 0) drawSpeaker(speech.role, 77, y + 4, 47, true);
     else face(77, y + 4, 47, speech.id);
     text(
       speech.role >= 0 ? cast[speech.role][0].toUpperCase() : "ALICE",
@@ -2793,29 +2876,22 @@
         57,
       );
     for (let n = 0; n <= rank; n++) {
-      const t = clock * (0.35 + n * 0.05) + n * 2;
-      sprite(
-        village,
-        [9, 10, 8][n],
-        240 + Math.sin(t) * 198,
-        217 + 3 * n + abs(Math.sin(clock * 6)) * 2,
-        32 + n * 2,
-        Math.cos(t) > 0 ? 1 : -1,
-      );
+      const t = clock * (0.24 + n * 0.035) + n * 2;
+      const u = clamp(Math.sin(t) * 1.13, -1, 1);
+      const x = 240 + u * 177;
+      citizen([35, 28, 34][n], x, 218 + 3 * n, 40 + n * 2,
+        Math.cos(t) > 0 ? 1 : -1, abs(u) < 1 ? "walk" : "idle", n);
     }
     const localsHome = returned(i);
-    localsHome.forEach((id, j) =>
-      sprite(
-        village,
-        id % 2 ? 8 : 9,
-        104 + j * 78 + Math.sin(clock * 0.6 + j) * 12,
-        211,
-        34,
-      ),
-    );
-    sprite(village, 8, 42, 217, 49);
-    if (i === 4) sprite(kindred, 14, 282, 218, 48);
-    else sprite(village, [9, 9, 8, 9][i], 277, 217, 46);
+    localsHome.forEach((id, j) => {
+      const x = [99, 161, 340, 397][j];
+      const close = abs(x - streetX) < 31;
+      citizen(id, x, 204, 41, streetX < x ? -1 : 1, close ? "talk" : "idle");
+      if (close) text(missing[id][0], x, 161, 9, gold);
+    });
+    citizen(23, 42, 217, 54, 1, abs(streetX - 42) < 67 ? "talk" : "idle");
+    citizen(hosts[i], 277, 217, 52, streetX < 277 ? -1 : 1,
+      abs(streetX - 277) < 60 ? "talk" : "idle");
     sprite(village, 12, 442, 212, 62);
     const moving = streetX !== walkToX;
     rect(streetX - 14, 230, 28, 3, "#1b163b70");
@@ -2884,6 +2960,7 @@
     worldHeader(ports[i][0] + (buy ? " market" : " post"), "ESC • OUT");
     panel(19, 36, 442, 202);
     if (buy) {
+      citizen(23, 48, 73, 41, 1, "talk");
       const savings = discount(i);
       text(
         "Permanent gear   •   " +
@@ -2922,10 +2999,7 @@
     } else {
       const k = orderType(i),
         who = ports[i][4];
-      if (i === 0) actor(0, 32, 50, 68);
-      else if (i === 4) sprite(kindred, 14, 66, 118, 68);
-      else if (i === 3) actor(2, 32, 50, 68);
-      else portraitW(i === 1 ? 0 : 3, 32, 50, 68);
+      citizen(hosts[i], 66, 118, 78, 1, "talk");
       text(
         who + "   •   " + workNames[i][k],
         113,
@@ -4831,7 +4905,7 @@
     returnMenu = "map",
     battle;
   // A level's goal is independent of its optional treasures and bonus stations.
-  let questArt, archerArt, spoils, homeland, hallows, kindred;
+  let questArt, spoils, homeland, hallows;
   const seaLevel = () => !inside && region >= 6 && region < 9;
   const ancient = [
     ["Find Tor’s compass in the docks", 8],
@@ -5359,7 +5433,7 @@
       text(s, 81 + 158 * i, 19, 10, white);
     });
     panel(6, 196, 468, 69);
-    sprite(kindred, [13, 14, 12][homeIndex], 42, 262, 62);
+    citizen([25, 26, 24][homeIndex], 42, 262, 67, 1, "talk");
     text(towns[9 + homeIndex], 79, 214, 14, gold, "left", "Georgia");
     text(
       homeIndex < line.done
@@ -5569,8 +5643,11 @@
       }
       if (kinReady()) {
         kin.history.push({ x: p.x - p.d * 16, y: p.y });
+        kin.archer ??= { x: p.x, y: p.y };
+        const lastX = kin.archer.x;
         if (kin.history.length > 45) kin.archer = kin.history.shift();
         const a = kin.archer;
+        kin.stride = Math.sign(a.x - lastX);
         kin.arrow -= dt;
         if (kin.arrow <= 0) {
           const enemy = foes.find(
@@ -5663,18 +5740,8 @@
     if (j === 0) {
       let { x, y } = kin.archer || a;
       const firing = kin.arrow > 1.08;
-      sprite(
-        archerArt,
-        firing
-          ? 3
-          : a.on && abs(x - p.x) > 9
-            ? 1 + (Math.floor(time * 7) % 2)
-            : 0,
-        x,
-        y,
-        46,
-        firing ? kin.aim : p.d,
-      );
+      citizen(26, x, y, 55, firing ? kin.aim : kin.stride || Math.sign(p.x - x) || 1,
+        firing ? "shoot" : kin.stride ? "walk" : "idle");
       if (!a.on) {
         for (let k = -2; k <= 2; k++)
           wire(x + k * 10, y, x + k * 10, y - 48, "#b69b85", 3);
@@ -5707,7 +5774,7 @@
     }
     if (j === 2 && !a.on) {
       panel(a.x - 23, a.y - 58, 46, 58);
-      sprite(kindred, 12, a.x, a.y - 5, 42);
+      greet(24, a.x, a.y - 5, 51);
       panel(a.x - 53, a.y - 88, 106, 27);
       kin.code.forEach((id, i) => {
         runeMark(id, a.x - 38 + i * 25, a.y - 75, 7);
@@ -6756,11 +6823,13 @@
     panel(12, 108, 456, 151);
     if (dialog.i === 20) face(22, 122, 114, 0);
     else if (dialog.i >= 21) sprite(guardianArt[3], (dialog.i - 20) * 4, 77, 232, 110);
-    else if (dialog.i >= 16) sprite(kindred, dialog.i - 4, 77, 232, 110);
+    else if (dialog.i >= 16) citizen(24 + dialog.i - 16, 77, 232, 116, 1, "talk");
     else if (dialog.i >= 13)
       sprite(guardianArt[(dialog.i - 3) >> 2], ((dialog.i - 3) % 4) * 4, 78, 232, 113);
     else if (dialog.i >= 10) emberIcon(dialog.i - 4, 22, 122, 114);
-    else if (dialog.i === 9) actor(4, 22, 122, 114);
+    else if (dialog.i === 9) raven(77, 227, 104, 1, "talk");
+    else if (dialog.i >= 0 && dialog.i < 4)
+      citizen(17 + dialog.i, 77, 232, 116, 1, "talk");
     else portraitW(dialog.i, 22, 122, 114);
     text(dialog.title, 149, 134, 15, gold, "left", "Georgia");
     printLines(dialog.line, 149, 154, 304, 10);
@@ -7083,14 +7152,8 @@
       32,
       boat > docks[port] ? -1 : 1,
     );
-    sprite(
-      beasts,
-      4 + (Math.floor(clock * 7) % 4),
-      x - 16,
-      y - 17 + Math.sin(clock * 5) * 2,
-      17,
-      -1,
-    );
+    raven(x - 16, y - 17, 21, boat > docks[port] ? -1 : 1,
+      boat === docks[port] ? "hover" : "flight");
     for (let i = 0; i < 3; i++) {
       panel(5 + 159 * i, 5, 152, 21);
       text(
@@ -7617,7 +7680,7 @@
   }
   function woodProps() {
     const base = crypt.entry;
-    sprite(village, [9, 11, 8][region], 1.35 * T, base, 43);
+    greet(17 + region, 1.35 * T, base, 49);
     text(
       D.jobs[region] === 2
         ? "✓"
@@ -9074,10 +9137,10 @@
     gates.forEach((a, i) => portal(a, ["I", "II", "III"][i]));
     if (room) {
       fixture(room.object, display.x, display.y, 44, 43);
-      sprite(village, 8 + (room.layout % 2), 5 * T, 11 * T, 44);
+      greet(localActor(id, room.layout), 5 * T, 11 * T, 52);
       fixture([9, 15, 3, 10][room.layout % 4], worldW - 54, 11 * T, 67, 60);
     } else {
-      sprite(village, id % 2 ? 8 : 9, worldW / 2 - 39, 11 * T, 44);
+      greet(localActor(id, 0), worldW / 2 - 39, 11 * T, 52);
       woodwork(worldW / 2 - 16, 11 * T - 17, 32, 17);
       text("✦", worldW / 2, 11 * T - 23 + Math.sin(time * 4) * 2, 16, gold);
     }
@@ -9215,7 +9278,7 @@
   }
   function wander({ from, to, y, f, path }) {
     const t = time * (0.42 + 0.06 * (f % 4)) + f * 2.4;
-    const x = (from + to) / 2 + (Math.sin(t) * (to - from)) / 2;
+    const x = (from + to) / 2 + (clamp(Math.sin(t) * 1.12, -1, 1) * (to - from)) / 2;
     if (path) y = path(x);
     return { x, y, t, near: abs(p.x - x) < 62 && abs(p.y - y) < 46 };
   }
@@ -9255,32 +9318,17 @@
         for (let j = 0; j < 4; j++) {
           let X = x + j * 9,
             Y = y - 37 - 11 * Math.sin(j + t * 3) - (near ? 20 : 0);
-          poly(
-            j % 2 ? "#fda249" : cyan,
-            X - 6,
-            Y,
-            X,
-            Y - 3,
-            X + 6,
-            Y,
-            X,
-            Y + 3,
-          );
-          poly(gold, X - 5 * d, Y, X - 10 * d, Y - 4, X - 10 * d, Y + 4);
+          citizen(30, X, Y, 17, d, "walk", j * .21);
         }
         continue;
       }
       let animal = f % 3 === 0 && (green || id >= 13);
       const size = animal ? 30 : 38;
       rect(x - 10, y - 2, 20, 3, "#150b2399");
-      sprite(
-        village,
-        animal ? 10 + (f % 2) : 8 + (f % 2),
-        x,
-        y + 2,
-        size + (!near ? Math.sin(t * 17) : 0),
-        d,
-      );
+      const stopped = abs(Math.sin(t)) * 1.12 >= 1;
+      const mode = !stopped ? "walk" : near ? "talk" : "idle";
+      citizen(animal ? 28 + f % 2 : localActor(id, f), x, y, size + 6,
+        stopped ? d : Math.sign(Math.cos(t)), mode, f);
       if (near && animal) text("♪", x, y - 34, 10, gold);
       if (!animal && near && f % 3 === 1 && Math.sin(time * 0.9 + f) > 0.35) {
         const words = returnedHome
@@ -9303,9 +9351,7 @@
           const u = t * 2 + j * 1.6,
             X = x + Math.cos(u) * 20,
             Y = y - 40 - Math.sin(u * 2) * 9 - (near ? 24 : 0);
-          const color = id === 5 ? "#fdb334" : id >= 13 ? "#aeeefc" : "#ffdb75";
-          rect(X, Y, 3, 2, color);
-          rect(X + 1, Y - 2, 1, 2, white);
+          citizen(31, X, Y, 10, d, "walk", j * .2);
         }
       } else if (id >= 7 && id <= 9) {
         for (let j = 0; j < 5; j++)
@@ -9497,7 +9543,7 @@
     if (!a || abs(a.x - cam.x - 240) > 300 || abs(a.y - cam.y - 135) > 200)
       return;
     const id = chapterIndex();
-    sprite(village, id % 2 ? 8 : 9, a.x, a.y, 42);
+    greet(id, a.x, a.y, 49);
     if (seaLevel()) {
       g.beginPath();
       g.arc(a.x, a.y - 20, 24, 0, Math.PI * 2);
@@ -13838,7 +13884,16 @@
           overview ? 24 : w,
           a.flip,
         );
-      else sprite(village, a.f, x, y + a.bob * z, w, a.flip);
+      else if (a.f >= 8 && a.f <= 11) {
+        const id = a.f === 8 ? (a.x > 200 ? 21 : 32)
+          : a.f === 9 ? (a.x > 300 ? 22 : 16) : a.f + 18;
+        const speed = a.f === 10 ? Math.cos(t * .68 + Math.round((a.y - 155) / 3))
+          : a.f === 11 ? Math.cos(t * .53)
+          : a.f === 8 ? -Math.sin(t * (a.x > 200 ? 1 : .68))
+          : a.y === 191 ? Math.cos(t * .6) : 0;
+        citizen(id, x, y, w * 1.18, Math.sign(speed) || a.flip,
+          abs(speed) > .24 ? "walk" : "idle", a.y);
+      } else sprite(village, a.f, x, y + a.bob * z, w, a.flip);
     }
     let flight = cleared > 1 ? 0.5 - 0.5 * Math.cos(t * 0.23) : 0;
     sprite(
@@ -13878,7 +13933,7 @@
     const [speaker, line] = (resolved(stage) ? after : chapters)[stage];
     if (mapTalk > 0 || !overview) {
       panel(10, 214, 460, 49);
-      actor(stage, 16, 220, 36);
+      drawSpeaker(stage, 16, 220, 36, mapTalk > 0);
       text(mapTalk > 0 ? speaker : titles[stage], 59, 229, 11, gold, "left");
       text("Caches " + cacheCount + "/8", 457, 229, 9, cyan, "right");
       text(
@@ -14381,7 +14436,7 @@
     );
     if (on) rect(x - 4, y - 2, 2, 2, white);
   }
-  let hero, beasts, sky, hall, ice, world, wood, wild, village;
+  let hero, sky, hall, ice, world, wood, wild, village;
   function sprite(img, f, x, y, size, d = 1) {
     g.save();
     g.translate(round(x), round(y));
@@ -15205,10 +15260,7 @@
         drop.y - 14 + Math.sin(clock * 4) * 3,
         39,
       );
-    let birdY = pip.y + Math.sin(clock * 6) * 3;
-    sprite(beasts, 4 + (Math.floor(clock * 8) % 4), pip.x, birdY, 26, -p.d);
-    rect(pip.x - 5, birdY - 10, 10, 2, gold);
-    rect(pip.x - 7 * p.d, birdY - 9, 3, 5, gold);
+    companion();
     if (p.recoil > 0 || p.inv <= 0 || Math.floor(time * 14) % 2) {
       const f = p.dive || p.cut
         ? poseAt(strikePhase())
@@ -15592,7 +15644,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("VALKYRIE REBORN   •   R9K", 0, 256, 8, "#e2d4b8");
+    text("FEATHERS AND FRIENDS   •   R9L", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -15786,7 +15838,7 @@
     const files = [
       "art/starlight.webp",
       "art/valkyrie.webp",
-      "art/foes.png",
+      "art/pip.webp",
       "art/fjord.png",
       "art/hall.png",
       "art/ice.png",
@@ -15810,11 +15862,9 @@
       "art/abyss.webp",
       "art/tide.webp",
       "art/spoils.webp",
-      "art/kindred.webp",
       "art/homeland.webp",
       "art/hallows.webp",
       "art/quest.webp",
-      "art/archer.webp",
       "art/roads.webp",
       "art/streets.webp",
       "art/highcourt.webp",
@@ -15833,6 +15883,7 @@
       "art/strikes.webp",
       ...[0, 1, 2, 3].map(i => "art/guardian" + i + ".webp"),
       ...[2, 3, 4].map(i => "art/rival" + i + ".webp"),
+      ...Array.from({ length: 9 }, (_, i) => "art/people" + i + ".webp"),
     ];
     artCount = files.length;
     const images = new Array(artCount);
@@ -15866,7 +15917,7 @@
       [
         cover,
         hero,
-        beasts,
+        pipArt,
         sky,
         hall,
         ice,
@@ -15890,11 +15941,9 @@
         seaBG,
         seaAtlas,
         spoils,
-        kindred,
         homeland,
         hallows,
         questArt,
-        archerArt,
         roadArt,
         streetArt,
         courtArt,
@@ -15913,6 +15962,7 @@
         strikes,
         ...guardianArt
       ] = artworkQueue.images;
+      people = guardianArt.splice(7);
       rivalArt = [wild, forest, ...guardianArt.splice(4)];
       icons = cutoutSheet(icons, false);
       emberItems = cutoutSheet(emberItems, true);
