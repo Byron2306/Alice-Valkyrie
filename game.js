@@ -2002,7 +2002,7 @@
       9,
       cyan,
     );
-    text("THE FIRST FLIGHT   •   R11A", 0, 264, 8, white);
+    text("TREASURES OF MIDGARD   •   R11C", 0, 264, 8, white);
   }
   // Lessons are driven by the actual move or location, never a countdown.
   const mastered = new Set();
@@ -2902,6 +2902,9 @@
     "+1 heart",
   ];
   let heroData = {
+    legacies: [],
+    proceeds: {},
+    minedDay: {},
     keepsakes: [],
     rescues: [],
     difficulty: 1,
@@ -2940,7 +2943,7 @@
   } catch {}
   const D = heroData,
     wear = (i) => D.wear === i,
-    needed = () => 35 + D.level * 15;
+    needed = () => 35 + D.level * 15 + Math.round(3.8 * Math.max(0, D.level - 5) ** 2);
   // R8B • The five ports. Only completed crossings advance the calendar.
   // Jobs are indexed by their home port, even while Alice works overseas.
   let roadArt,
@@ -3170,7 +3173,7 @@
     );
   }
   function goodsPrice(i, j) {
-    const list = j === 2 ? 18 : stock[i][j][1];
+    const list = j === 2 ? 10 : stock[i][j][1];
     return Math.ceil((list * (100 - discount(i))) / 100);
   }
   function trade() {
@@ -3571,7 +3574,7 @@
         const y = 75 + j * 43,
           owned = j === 2 ? civic.day === civic.lastOre : charter(i, j);
         rect(28, y, 424, 40, shopRow === j ? "#354268" : "#171831");
-        if (j === 2) emberIcon(civic.day % 3, 31, y + 1, 37);
+        if (j === 2) emberIcon(3 + civic.day % 3, 31, y + 1, 37);
         else sprite(spoils, f, 50, y + 38, 38);
         text(name, 75, y + 16, 12, shopRow === j ? gold : white, "left");
         text(info, 75, y + 31, 10, white, "left");
@@ -3666,6 +3669,187 @@
     [243, 106],
     [393, 151],
   ];
+  // Preserve the original chest keys. A plan needs one find in each
+  // distinct level, so existing saves qualify without replaying a wing.
+  let hoardArt;
+  function heirloom(i,x,y,size){
+    g.save();
+    g.imageSmoothingEnabled=true;
+    g.drawImage(hoardArt,(i%3)*512,Math.floor(i/3)*512,512,512,x-size/2,y-size/2,size,size);
+    g.restore();
+  }
+  const legacies = [
+    ["Fjord whistle", 0, "Begin each level with 15 extra fury.", 55, [1, 1, 1]],
+    ["Thornwood quill", 1, "Stars recharge 15% faster.", 80, [2, 1, 2]],
+    [
+      "Kilnmaster’s die",
+      2,
+      "Brokk needs one less of the main metal.",
+      95,
+      [3, 1, 2],
+    ],
+    ["Tideglass", 3, "Runes recharge 12% faster.", 110, [1, 3, 2]],
+    ["Sigrun’s clasp", 4, "A perfect guard restores 20 spirit.", 135, [3, 3, 3]],
+  ];
+  const hasLegacy = (i) => D.legacies.includes(i);
+  const regionalStart = (i) => (i === 0 ? 0 : 1 + 3 * i);
+  const chapterName = (id) => (id < 4 ? names[order[id]] : towns[id - 4]);
+  const originalCaches = [
+    [49, 2],
+    [37, 2],
+    [52, 4],
+    [55, 3],
+    [51, 3],
+    [2, 45],
+    [41, 3, 42],
+    [41, 3, 42],
+    [41, 3, 42],
+  ];
+  function treasureKeys(id) {
+    const base =
+      id < 4
+        ? ["fjord-" + id]
+        : id < 13
+          ? originalCaches[id - 4].map((x) => id - 4 + "-" + x)
+          : Array.from(
+              { length: id === 15 ? 5 : 4 },
+              (_, i) => id - 4 + "-hall-" + (2 * i + 1),
+            );
+    return base.concat(wings[id].map((w) => "wing-" + id + "-" + w[4]));
+  }
+  function finds(id) {
+    const keys = treasureKeys(id);
+    return [keys.filter((k) => D.chests.includes(k)).length, keys.length];
+  }
+  function missingFind(i) {
+    for (let id = regionalStart(i); id < regionalStart(i + 1); id++)
+      if (!finds(id)[0]) return chapterName(id);
+    return "";
+  }
+  function legacyStatus(i) {
+    if (hasLegacy(i)) return "ACTIVE";
+    const next = missingFind(i);
+    if (next) return "Seek a chest in " + next;
+    const [, , , cost, ore] = legacies[i];
+    if (D.coin < cost) return "Need " + (cost - D.coin) + " more gold";
+    for (let k = 0; k < 3; k++)
+      if (E.ore[k] < ore[k])
+        return "Need " + (ore[k] - E.ore[k]) + " more " + metal[k];
+    if (!travelScreens.includes(screenFrom)) return "Craft on any regional map";
+    return "";
+  }
+  function makeLegacy() {
+    if(state!=="sheet"||tab!==4)return;
+    const error = legacyStatus(row);
+    if (error) return flash(error);
+    const [name, , , cost, ore] = legacies[row];
+    D.coin -= cost;
+    ore.forEach((v, i) => (E.ore[i] -= v));
+    D.legacies.push(row);
+    saveRPG();
+    playExitSFX();
+    flash(name + " • permanent");
+  }
+  function treasury() {
+    const [name, iconId, perk, cost, ore] = legacies[row];
+    text("TREASURES OF MIDGARD", 21, 53, 12, gold, "left");
+    text(D.coin + " gold", 456, 53, 11, white, "right");
+    for (let i = 0; i < 5; i++) {
+      const y = 62 + i * 29;
+      rect(18, y, 167, 27, i === row ? "#414775" : "#141932");
+      heirloom(legacies[i][1],34,y+13,24);
+      text(ports[i][1], 51, y + 17, 10, i === row ? gold : white, "left");
+      const n = regionalStart(i + 1) - regionalStart(i);
+      let done = 0;
+      for (let j = regionalStart(i); j < regionalStart(i + 1); j++)
+        done += Number(finds(j)[0] > 0);
+      text(hasLegacy(i) ? "✓" : done + "/" + n, 176, y + 17, 10, cyan, "right");
+    }
+    rect(193, 62, 269, 143, "#101631");
+    heirloom(iconId,218,84,39);
+    text(name, 245, 80, 13, gold, "left", "Georgia");
+    text(
+      hasLegacy(row) ? "PERMANENT" : cost + " gold  •  one chest per level",
+      245,
+      98,
+      9,
+      cyan,
+      "left",
+    );
+    for (let j = regionalStart(row); j < regionalStart(row + 1); j++) {
+      const y = 119 + (j - regionalStart(row)) * 14,
+        [n, total] = finds(j);
+      text(chapterName(j), 205, y, 10, n ? white : "#a2a6c9", "left");
+      text(n + "/" + total, 448, y, 10, n ? cyan : gold, "right");
+    }
+    for (let k = 0; k < 3; k++) {
+      const x = 201 + k * 86;
+      emberIcon(k + 3, x, 171, 29);
+      text(
+        E.ore[k] + "/" + ore[k],
+        x + 33,
+        189,
+        10,
+        E.ore[k] >= ore[k] ? cyan : "#ff988b",
+        "left",
+      );
+    }
+    text(perk, 240, 219, 10, white);
+    text(
+      clock < toastEnd
+        ? toast
+        : legacyStatus(row) || "ENTER / TAP • craft " + name,
+      240,
+      236,
+      10,
+      gold,
+    );
+    text(
+      "↑ ↓ Region    •    Materials held / needed    •    I / ESC close",
+      240,
+      253,
+      9,
+      cyan,
+    );
+  }
+  function openTreasure(a) {
+    if (D.chests.includes(a.id)) return;
+    const id = chapterIndex(),
+      zone = homePort(id),
+      first = !finds(id)[0];
+    D.chests.push(a.id);
+    const kind = (id + finds(id)[0] - 1) % 3;
+    E.ore[kind]++;
+    const cash = a.note ? 35 : 25;
+    earn(a.note ? 32 : 20, cash);
+    secret = true;
+    stars += 25;
+    const salvage = [
+      "Silver button • Ivar",
+      "Torn sail • Astrid",
+      "Whale tooth • Tor",
+      "Cracked flute • Lise",
+      "Tiny boot • Bjorn",
+      "Brass reed • Asa",
+      "Blindfold • Dag",
+      "Warm mitten • Edda",
+      "A lock of hair • Mother",
+    ];
+    const story =
+      a.note ||
+      (seaLevel()
+        ? salvage[(region - 6) * 3 + [41, 3, 42].indexOf(a.x / T)]
+        : "");
+    tell(story || legacies[zone][0] + " • " + chapterName(id));
+    flash(
+      "+" +
+        cash +
+        " gold • +1 " +
+        metal[kind] +
+        (first && !missingFind(zone) ? " • Plan found!" : " • I / Hoard"),
+    );
+  }
+
   const metal = ["Blood iron", "Rime crystal", "Brass cog"];
   const designs = [
     ["Caldera", "Third hit erupts in a fiery wave.", [5, 1, 1]],
@@ -3818,24 +4002,34 @@
   function forgeOpen() {
     state = "forge";
     recipe = 0;
+    swap = false;
     furnace = null;
     toastEnd = 0;
   }
   function price(i) {
-    if (i < 3) return designs[i][2];
-    if (i === 3) return [3, 2, 1];
-    if (i === 4) return [2, 1, 2];
-    return [0, 0, 0];
+    const amounts = i < 3 ? designs[i][2].slice() : i===3?[3,2,1]:i===4?[2,1,2]:[0,0,0];
+    if(hasLegacy(2)&&i<5) amounts[amounts.indexOf(Math.max(...amounts))]--;
+    return amounts;
   }
   const craftName = (i) =>
     i < 3
       ? designs[i][0]
-      : ["Temper weapon", "Reinforce armour", "Buy material"][i - 3];
-  let supply = 0;
+      : ["Temper weapon", "Reinforce armour", "Material trade"][i - 3];
+  let supply = 0, swap = false;
+  function donor(){
+    const a=(supply+1)%3,b=(supply+2)%3;
+    return E.ore[a]>=E.ore[b]?a:b;
+  }
   function forgeStart() {
     if (recipe === 5) {
-      if (D.coin < 12) return flash("Need 12 coins");
-      D.coin -= 12;
+      if(swap){
+        const from=donor();
+        if(E.ore[from]<3)return flash("Need three of another material");
+        E.ore[from]-=3;
+      }else{
+        if (D.coin < 12) return flash("Need 12 coins");
+        D.coin -= 12;
+      }
       E.ore[supply]++;
       saveRPG();
       playCollectSFX();
@@ -3850,13 +4044,15 @@
       return flash("Already reinforced");
     if (price(recipe).some((v, i) => v > E.ore[i]))
       return flash("Mine deposits with X or buy materials below");
-    furnace = { phase: 0, hammer: 0 };
+    furnace = { phase: 0, hammer: 0, perfect: true };
     toastEnd = 0;
   }
   const heat = () => 0.5 - 0.5 * Math.cos(furnace.phase);
   const sweet = () => [0.38, 0.72, 0.49][furnace.hammer];
   function hammer() {
-    if (abs(heat() - sweet()) > 0.135) {
+    const error = abs(heat() - sweet());
+    if (error>0.045) furnace.perfect=false;
+    if (error > 0.135) {
       sweep(270, 70, 0.2, 0.28);
       flash("Outside the gold • try again");
       return;
@@ -3868,7 +4064,9 @@
       furnace.phase = 0;
       return;
     }
-    price(recipe).forEach((v, i) => (E.ore[i] -= v));
+    const amounts=price(recipe);
+    const rebate=furnace.perfect ? amounts.indexOf(Math.max(...amounts)) : -1;
+    amounts.forEach((v, i) => (E.ore[i] -= v-Number(i===rebate)));
     if (recipe < 3) {
       D.stash.push(22 + recipe);
       D.weapon = 22 + recipe;
@@ -3879,6 +4077,7 @@
     saveRPG();
     playExitSFX();
     flash(
+      rebate>=0 ? craftName(recipe)+" • saved 1 "+metal[rebate] :
       recipe < 3 ? "Equipped • " + craftName(recipe) : "Masterwork complete",
     );
   }
@@ -3918,6 +4117,8 @@
       rect(67, 151, 346, 17, ink);
       rect(70, 154, 340, 11, "#983727");
       rect(70 + 340 * (sweet() - 0.135), 154, 340 * 0.27, 11, gold);
+      rect(70+340*(sweet()-.045),154,340*.09,11,cyan);
+      text(furnace.perfect?"Three cyan strikes save one material":"Gold still counts • no cost for misses",240,181,9,cyan);
       rect(68 + heat() * 340, 148, 4, 23, white);
       text(
         clock < toastEnd ? toast : "ENTER / TAP when the marker crosses gold",
@@ -3955,7 +4156,7 @@
       );
       text(
         recipe === 5
-          ? "◀ 12 coins ▶"
+          ? swap ? "3 × "+metal[donor()] : "12 gold"
           : recipe < 3 && recipe >= E.done
             ? "Plan locked"
             : "BLACKSMITHING",
@@ -3973,7 +4174,7 @@
           : [
               "+1 attack damage on this weapon.",
               "+1 maximum heart in this armour.",
-              "Left / right selects a material. Enter buys one.",
+              "← → Choose output. Enter confirms. X / tap here to switch.",
             ][recipe - 3],
         225,
         136,
@@ -3984,7 +4185,7 @@
         price(recipe).forEach((v, i) => {
           emberIcon(i + 3, 222 + i * 81, 169, 31);
           text(
-            v + " / " + E.ore[i],
+            E.ore[i] + "/" + v,
             255 + i * 81,
             190,
             9,
@@ -3993,6 +4194,12 @@
           );
         });
       else text("◀    " + metal[supply] + "    ▶", 340, 193, 12, gold);
+      if(recipe===5)text(swap?"EXCHANGE   •   3 for 1":"PURCHASE   •   12 gold",340,161,10,cyan);
+      if(recipe<5){
+        const deficit=price(recipe).reduce((sum,n,k)=>sum+Math.max(0,n-E.ore[k]),0);
+        const done = recipe<3?owned(22+recipe):recipe===3?E.edges.includes(D.weapon):E.mail.includes(D.armour);
+        text(done?"COMPLETE":recipe<3&&recipe>=E.done?"PLAN REQUIRED":"Held / need   •   "+(deficit?deficit*12+" g shortfall":"READY"),342,211,9,gold);
+      }
       text(
         clock < toastEnd ? toast : "↑ ↓ Select   •   ENTER / tap twice to work",
         240,
@@ -4028,7 +4235,8 @@
       } else if (v) {
         recipe = (recipe + v + 6) % 6;
         toastEnd = 0;
-      } else if (h && recipe === 5) supply = (supply + h + 3) % 3;
+      } else if(recipe===5 && hit("sword")) {swap=!swap;toastEnd=0;}
+      else if (h && recipe === 5) supply = (supply + h + 3) % 3;
       else if (ok) forgeStart();
       return true;
     }
@@ -4070,7 +4278,8 @@
           recipe = i;
           toastEnd = 0;
         }
-      } else if (recipe === 5 && y > 166)
+      } else if (recipe === 5 && y>=116 && y<=166){swap=!swap;toastEnd=0;}
+      else if (recipe === 5 && y > 166 && y<212)
         supply = (supply + (x < 340 ? 2 : 1)) % 3;
       else if (y > 45) forgeStart();
       return true;
@@ -4257,7 +4466,10 @@
         }
       }
       let vx = r % 2 ? width - 2 : 2;
-      if (r > 0 && r < end) veins.push({ ...point(vx, h), kind: (r + j) % 3 });
+      if (r > 0 && r < end) {
+        const key=n+"-"+r;
+        veins.push({ ...point(vx,h),kind:(r+j)%3,key,mined:D.minedDay[key]===civic.day });
+      }
       if (r % 2 === 0 && r !== end) item(width - 4, h, "heart");
     }
     for (let [x, r] of blocks) {
@@ -4433,7 +4645,7 @@
     a.on = true;
     p.runes++;
     state = "play";
-    earn(15, 6);
+    fieldPay("stations",15,6,devices.length);
     playCheckpointSFX();
     burst(p.x, p.y - 22, gold, 20);
     tell(
@@ -4560,6 +4772,7 @@
     for (let a of veins)
       if (!a.mined && abs(p.x - a.x) < 44 && abs(p.y - a.y) < 30 && p.cut > 0) {
         a.mined = true;
+        D.minedDay[a.key]=civic.day;
         E.ore[a.kind] += 2;
         saveRPG();
         tell("+2 " + metal[a.kind]);
@@ -4677,7 +4890,7 @@
     text(bosses[region], 256, 50, 14, gold, "left");
     printLines(instructions[region - 3], 256, 72, 202, 10);
     text(goalName(), 256, 134, 10, gold, "left");
-    text("◆ Ore • strike with X", 256, 152, 10, "#ff80af", "left");
+    text("X • Ore returns after a clear", 256, 152, 10, "#ff80af", "left");
     E.ore.forEach((v, i) => {
       emberIcon(i + 3, 254 + i * 65, 166, 28);
       text(v, 296 + i * 65, 184, 10);
@@ -4990,7 +5203,7 @@
     p.inv = 1.5;
     state = "play";
     lock = null;
-    earn(18, 9);
+    fieldPay("locks",18,9,devices.length);
     playCheckpointSFX();
     burst(p.x, p.y - 16, cyan, 18);
     tell(
@@ -5596,7 +5809,8 @@
             ? 39
             : 31;
     const y = a.y + Math.sin(time * 3 + a.x) * 1.7;
-    if (questItem(a) && stage === 1)
+    if(a.k==="secret" && a.note) heirloom(5,a.x,y,size);
+    else if (questItem(a) && stage === 1)
       sprite(questArt, 3, a.x, y + size / 2, size);
     else sprite(spoils, lootArt(a), a.x, y + size / 2, size);
     if (size > 28) sparkle(a.x + 9, y - 9, 3 + 2 * Math.sin(clock * 4), gold);
@@ -5700,7 +5914,7 @@
     if (b.mana < cost) return spellNotice("Need " + cost + " spirit");
     if (state === "runes") state = "play";
     b.mana -= cost;
-    b.cool[i] = delay;
+    b.cool[i] = delay * (hasLegacy(3) ? 0.88 : 1);
     b.glyph = { i, x: p.x, y: p.y - 20, t: 0.58 };
     const power = Number(learned(18)) + Number(D.line.done > i),
       range = learned(16) ? 228 : 175;
@@ -7131,7 +7345,7 @@
       if (kinNear()) {
         const fast = kin.flame > 0;
         kinUnlock(
-          fast
+          fast && !line.swift
             ? "Flame delivered • swift crossing +40 gold"
             : "Brazier lit • the storm breaks",
         );
@@ -7477,6 +7691,7 @@
     battle = {
       mana: spiritMax(),
       fury:
+        15 * Number(hasLegacy(0)) +
         12 * Number(charter(0, 1)) +
         15 * Number(bond(0, 2)) +
         10 * Number(bond(1, 1)),
@@ -7726,7 +7941,7 @@
               ][i - 15]
             : legend
               ? entry[2]
-              : "Smith • " + entry[2] + " g";
+              : "Smith • " + smithPrice(i) + " g";
     text(
       owned(i) ? entry[1] : "Find at " + where + " • " + entry[1],
       240,
@@ -7774,14 +7989,14 @@
     if (state !== "sheet") return false;
     if (hit("pack") || hit("pause")) state = screenFrom;
     else if (hit("chart") || hit("next") || hit("prev")) {
-      tab = (tab + (hit("prev") ? 3 : 1)) % 4;
+      tab = (tab + (hit("prev") ? 4 : 1)) % 5;
       row = 0;
       toastEnd = 0;
     } else if (tab === 1) {
       if (h || v) gearMove(h, v);
       else if (ok) equipItem(focusGear);
     } else if (h) {
-      tab = (tab + h + 4) % 4;
+      tab = (tab + h + 5) % 5;
       row = 0;
       toastEnd = 0;
     } else if (v) row = (row + v + rows()) % rows();
@@ -7812,13 +8027,19 @@
     }
     if (state !== "sheet") return false;
     if (y < 40) {
-      const next = clamp(Math.floor((x - 10) / 92), 0, 4);
-      if (next === 4) skillScreen();
+      const next = clamp(Math.floor((x - 10) / 77), 0, 5);
+      if (next === 5) skillScreen();
       else {
         tab = next;
         row = 0;
         toastEnd = 0;
       }
+      return true;
+    }
+    if(tab===4){
+      if(y>=244)state=screenFrom;
+      else if(y>=62&&y<207&&x<187){row=Math.floor((y-62)/29);toastEnd=0;}
+      else if(y>=220)makeLegacy();
       return true;
     }
     if (tab === 1) {
@@ -7874,7 +8095,8 @@
     if (learned(3)) p.hp = Math.min(maxHP(), p.hp + 1);
     if (battle.perfect > 0) {
       pulse(p.x, p.y, 80, learned(2) ? 4 : 2, gold);
-      flash("Perfect parry!");
+      if(hasLegacy(4)) spirit(20);
+      flash(hasLegacy(4)?"Perfect parry • +20 spirit":"Perfect parry!");
       if (learned(6)) {
         pulse(p.x, p.y, 141, 2, white);
         spirit(30);
@@ -8251,6 +8473,17 @@
     toast = s;
     toastEnd = clock + 2.7;
   }
+  // Restarts share the same allowance. A successful crossing refreshes it.
+  // Contracts, bosses, crafting and first discoveries always pay in full.
+  function fieldPay(kind,xp,gold,limit) {
+    const key=chapterIndex()+"-"+kind;
+    const record=D.proceeds[key];
+    const count=record?.day===civic.day?record.count:0;
+    if(count>=limit)return false;
+    D.proceeds[key]={day:civic.day,count:count+1};
+    earn(xp,gold);
+    return true;
+  }
   function earn(xp, cash) {
     D.coin += cash;
     if (D.level < 16) D.xp += xp + Number(wear(6) && cash > 0);
@@ -8258,7 +8491,8 @@
       D.xp -= needed();
       D.level++;
       D.points++;
-      flash("Level " + D.level + " • I to train");
+      if(D.level===16) D.xp=0;
+      flash("Level " + D.level + " • +1 training / +1 path");
       playCheckpointSFX();
     }
     saveRPG();
@@ -8398,8 +8632,9 @@
     silence();
     toastEnd = 0;
   }
-  const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH", "K • PATHS"];
+  const pages = ["TRAIN", "GEAR", "QUESTS", "SMITH", "HOARD", "K • PATHS"];
   function rows() {
+    if(tab===4)return legacies.length;
     return tab === 0
       ? 4
       : tab === 1
@@ -8408,7 +8643,11 @@
           ? shopList.length
           : 3;
   }
+  function smithPrice(i){
+    return Math.ceil(goods[i][2]*(100-discount(1))/100);
+  }
   function sheetAction() {
+    if(tab===4)return makeLegacy();
     if (tab === 0) {
       if (!D.points) return flash("Gain XP to earn a point");
       if (D.stats[row] >= 4) return flash("Attribute mastered");
@@ -8426,7 +8665,7 @@
       return;
     } else {
       let i = shopList[row],
-        price = goods[i][2];
+        price = smithPrice(i);
       if (screenFrom !== "continent")
         return flash("Trade on the Whisperwood map");
       if (owned(i)) return flash("Already owned");
@@ -8442,7 +8681,7 @@
   }
   function drawShop() {
     const i = shopList[row];
-    text("BROKK’S SMITHY   •   " + D.coin + " coins", 240, 52, 11, gold);
+    text("BROKK’S SMITHY   •   " + D.coin + " gold"+(discount(1)?"   •   "+discount(1)+"% off":""), 240, 52, 11, gold);
     icon(i, 23, 68, 90);
     text(slot(i), 68, 174, 10, cyan);
     shopList.forEach((n, j) => {
@@ -8450,7 +8689,7 @@
       if (row === j) rect(124, y, 337, 16, "#375273");
       text(goods[n][0], 132, y + 12, 10, row === j ? gold : white, "left");
       text(
-        owned(n) ? "Owned" : goods[n][2] + " g",
+        owned(n) ? "Owned" : smithPrice(n) + " g",
         453,
         y + 12,
         10,
@@ -8466,9 +8705,10 @@
     rect(0, 0, W, H, ink);
     panel(7, 5, 466, 259);
     pages.forEach((s, i) => {
-      if (tab === i) rect(12 + i * 92, 12, 90, 23, "#593a5e");
-      text(s, 57 + i * 92, 28, 11, tab === i ? gold : white);
+      if (tab === i) rect(12 + i * 77, 12, 73, 23, "#593a5e");
+      text(s, 48 + i * 77, 28, 10, tab === i ? gold : white);
     });
+    if (tab === 4) return treasury();
     if (tab === 1) {
       inventory();
       return;
@@ -8547,6 +8787,11 @@
                 ? " • complete"
                 : " • return at 3/3")
           : kit[tab === 1 ? D.bag[row] : row + 3]?.[1] || "One accessory slot";
+    if(tab===0){
+      rect(133,154,324,5,ink);
+      rect(133,154,324*(D.level>=16?1:D.xp/needed()),5,cyan);
+      text("K • "+freeSkills()+" path points    HOARD • "+D.legacies.length+"/5",295,181,10,cyan);
+    }
     text(clock < toastEnd ? toast : detail, 240, 211, 10, gold);
     text(
       "◀ ▶ Page   ↑ ↓ Select   ENTER / tap • " +
@@ -9092,7 +9337,7 @@
       return tell("Wake the " + deviceName(p.runes) + " first");
     a.on = true;
     p.runes++;
-    earn(8, 3);
+    fieldPay("stations",8,3,devices.length);
     playCheckpointSFX();
     burst(a.x, a.y - 20, cyan, 22);
     tell(
@@ -13321,6 +13566,7 @@
     }
   }
 
+  let fieldLimits={trail:0,foes:0};
   function level(n, woodLevel = -1) {
     buildLevel(n, woodLevel);
     shapeDistrict();
@@ -13331,6 +13577,11 @@
     if (!seaLevel()) setElevations(id);
     expand(id);
     sculpt(id);
+    fieldLimits={trail:loot.filter(a=>a.k==="star").length,foes:foes.length};
+    for (const a of loot) if (a.k==="secret") {
+      a.id ??= region<0?"fjord-"+id:region+"-"+a.x/T;
+    }
+    loot=loot.filter(a=>a.k!=="secret"||!D.chests.includes(a.id));
     crypt.structure = planStructure(id);
     crypt.entries = [
       ...wards,
@@ -14180,10 +14431,8 @@
       }
       stars += 5;
       if (learned(17)) spirit(12);
-      earn(
-        e.boss ? 40 : 7,
-        e.boss ? 18 + 2 * Number(bond(2, 1)) : 3 + 2 * Number(charter(2, 0)),
-      );
+      if(e.boss)earn(40,18+2*Number(bond(2,1)));
+      else if(!chamber)fieldPay("foes",6,2+2*Number(charter(2,0)),fieldLimits.foes);
       burst(e.x, e.y - 14, cyan, 18);
       if (e.boss) {
         drop = { ...gate };
@@ -14469,7 +14718,7 @@
     }
     if (held("shot") && !p.bolt) {
       p.bolt = echoes.has(3) ? 0.245 : hasRelic(0) ? 0.34 : 0.52;
-      p.bolt *= 1 - 0.06 * D.stats[2];
+      p.bolt *= (1 - 0.06 * D.stats[2]) * (hasLegacy(1) ? 0.85 : 1);
       fire(p.x, p.y - 17, dy ? 0 : p.d * 335, dy * 335);
       sweep(1400, 240, 0.26, 0.22);
     }
@@ -14519,7 +14768,7 @@
         playHealSFX();
         tell(
           artifacts[stage * 2 + caches.indexOf(a)][0] +
-            " • +35 and full health",
+            " • +35 score and full health",
         );
         try {
           localStorage.setItem(
@@ -14545,9 +14794,9 @@
           if (stage === 1 && a.y > 22 * T) once(11);
           if (questItem(a)) tell(orchard()?"Horn sounded • east door ↑ to daylight":"Trail open • seek the guardian");
           else {
-            earn(14, 12);
+            const paid=fieldPay("relic",14,12,loot.filter(v=>v.k==="rune"&&!questItem(v)).length);
             spirit(30);
-            tell("Relic • +14 XP  +12 gold  +30 spirit");
+            tell(paid?"Relic • +14 XP  +12 gold  +30 spirit":"Relic • +30 spirit");
           }
           if (stage !== 3 && a.y > 22 * T && stage !== 2)
             tell(
@@ -14562,39 +14811,12 @@
           playHealSFX();
           p.hp = maxHP();
         }
-        if (a.k === "secret") {
-          secret = true;
-          stars += 25;
-          if (a.note) {
-            D.chests.push(a.id);
-            earn(20, 25);
-            tell(a.note);
-          } else if (region >= 0) {
-            D.chests.push(a.id || region + "-" + a.x / T);
-            earn(20, 25);
-            if (seaLevel()) {
-              let id = [41, 3, 42].indexOf(a.x / T);
-              tell(
-                [
-                  "A silver button • Ivar",
-                  "A torn sail • Astrid",
-                  "A whale tooth • Tor",
-                  "A cracked flute • Lise",
-                  "A tiny boot • Bjorn",
-                  "A brass reed • Asa",
-                  "A blindfold • Dag",
-                  "A warm mitten • Edda",
-                  "A lock of hair • Mother",
-                ][(region - 6) * 3 + id] + "   +25 gold",
-              );
-            } else tell("Treasury • 25 coins and 20 XP");
-          } else tell("Hidden chest!   +25");
-        }
+        if (a.k === "secret") openTreasure(a);
         if (a.k === "star") {
           stars++;
           if (!chamber) {
             countWork(0);
-            earn(1, 1);
+            fieldPay("trail",1,1,fieldLimits.trail);
             spirit(3);
           }
         }
@@ -15505,12 +15727,14 @@
     for (const a of entrances())
       text("⌂", a.x * scale, a.y * scale - 2, 12, cyan);
     for (const a of loot)
-      if (a.note && !a.got) sprite(spoils, 2, a.x * scale, a.y * scale + 2, 11);
+      if (a.k === "secret" && !a.got) sprite(spoils, 2, a.x * scale, a.y * scale + 2, 11);
     const lost = castaway();
     if (lost) text("!", lost.x * scale, lost.y * scale - 2, 11, gold);
     gem(gate.x * scale, gate.y * scale - 3, 5, gold);
     gem(p.x * scale, p.y * scale - 4, 5 + Math.sin(clock * 6), white);
     g.restore();
+    const [taken,total]=finds(chapterIndex());
+    text("Chests "+taken+"/"+total,464,17,9,cyan,"right");
     if (region >= 0) {
       woodChart(scale);
       return;
@@ -17305,7 +17529,7 @@
           ? "Check the map for your next objective."
           : stars +
             " stars    •    " +
-            (secret ? "Hidden crown found" : "Hidden crown missed"),
+            ("Chests " + finds(chapterIndex()).join("/")),
       240,
       117,
     );
@@ -17374,6 +17598,7 @@
     const files = [
       "art/starlight.webp",
       "art/knocks.webp",
+      "art/hoard.webp",
       "art/valkyrie.webp",
       "art/pip.webp",
       "art/fjord.webp",
@@ -17454,6 +17679,7 @@
       [
         cover,
         memories,
+        hoardArt,
         hero,
         pipArt,
         sky,
