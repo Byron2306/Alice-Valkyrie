@@ -1,7 +1,7 @@
 "use strict";
 (() => {
-  const canvas = document.querySelector("#game"),
-    g = canvas.getContext("2d");
+  const canvas = document.querySelector("#game");
+  let g = canvas.getContext("2d");
   g.imageSmoothingEnabled = false;
   // ============ AUDIO SYSTEM ============
   let audioCtx = null;
@@ -18,6 +18,7 @@
     sfxGain.gain.value = 0.62;
     sfxGain.connect(audioCtx.destination);
     loadSound();
+    mix();
   }
 
   function playNote(
@@ -40,19 +41,11 @@
     osc.stop(audioCtx.currentTime + duration);
   }
 
-  const samples = {},
-    buses = {};
+  const samples = {};
   let mixKey = "";
   function loadSound() {
     for (const [key, url] of Object.entries({
-      starlight: "audio/starlight.mp3",
-      cast0: "audio/cast0.mp3",
-      cast1: "audio/cast1.mp3",
-      cast2: "audio/cast2.mp3",
-      cast5: "audio/cast5.mp3",
       alice: "audio/alice.mp3",
-      day: "audio/day.mp3",
-      deep: "audio/deep.mp3",
       cut: "audio/cut.mp3",
       hit: "audio/hit.mp3",
     })) {
@@ -61,26 +54,8 @@
         .then((bytes) => audioCtx.decodeAudioData(bytes))
         .then((buffer) => {
           samples[key] = buffer;
-          if (["day", "deep", "starlight"].includes(key)) {
-            const node = audioCtx.createBufferSource(),
-              bus = audioCtx.createGain();
-            bus.gain.value = 0;
-            node.buffer = buffer;
-            node.loop = true;
-            node.connect(bus);
-            bus.connect(musicGain);
-            node.start();
-            buses[key] = bus;
-            mixKey = "";
-            mix();
-          }
         })
         .catch(() => {
-          if (key === "starlight") {
-            themeFailed = true;
-            mixKey = "";
-            mix();
-          }
           console.warn("Audio unavailable:", key);
         });
     }
@@ -265,6 +240,70 @@
   const hasRelic = (n) => resolved(n) || (n === 3 && cleared > 0);
   const locked = (n) => n !== 3 && !hasRelic(n === 0 ? 3 : n - 1);
   const recordings = {
+    book0: [
+      [
+        0.16,
+        11.6,
+        "Pip, you stole my blue ribbon again. Tie it to the far rail this time. Alice always looks for a scrap of sky when she’s afraid to jump.",
+      ],
+      [
+        12.36,
+        23.1,
+        "Ylva let me stamp our tune into the mould. One day when the whole harbour rings the hour, Alice will hear us practising on the pots.",
+      ],
+      [
+        23.86,
+        36.1,
+        "You always waited for my answer. This time I waited for yours. I heard you, Alice. There’s warm bread on the other side, and someone saved me a window seat.",
+      ],
+      [
+        36.86,
+        49.4,
+        "I left two lamps burning. One for the boats going out, one for the boats coming back. Tell Liv I know it costs oil. I’ll pay her when I get home.",
+      ],
+    ],
+    book1: [
+      [
+        0.16,
+        9,
+        "Tor filed away the north mark. His wife lived west of the harbour and that was the only direction he needed.",
+      ],
+      [
+        9.76,
+        19.3,
+        "A tiny oar with six teeth marks. Tor’s daughter held it between her teeth the first time she swam out to the boat.",
+      ],
+      [
+        20.06,
+        29.6,
+        "Finn cracked a walnut with these and left a dent. Ylva hammered the other jaw to match. Now every nail bears his mark.",
+      ],
+      [
+        30.36,
+        38.8,
+        "Two handprints in the clay. Ylva and Finn poured the ferry’s anchor together. Its chain was meant to save lives.",
+      ],
+      [
+        39.56,
+        47.6,
+        "Eir navigated three sunless winters by this cold shard. Its glow always grew stronger just above the frozen ferry.",
+      ],
+      [
+        48.36,
+        56.8,
+        "Finn pinned a note inside the wings. “Save me a window seat.” Eir still leaves the seat beside her empty.",
+      ],
+      [
+        57.56,
+        65.6,
+        "Liv rang this at dusk to call the children home. Finn always waited until Alice came looking for him.",
+      ],
+      [
+        66.36,
+        75.6,
+        "A scratch on the rim, then two close together. Liv heard the same rhythm in the roots the morning the orchard froze.",
+      ],
+    ],
     pip: [
       [
         0.03,
@@ -291,11 +330,7 @@
         "I used to ride on Finn's shoulder. He saved this spot for you.",
       ],
       [40.43, 44.1, "You left me room on your shoulder."],
-      [
-        44.33,
-        49.6,
-        "That book knows my name. What if I start forgetting yours?",
-      ],
+      [44.33, 49.6, "That book knows my name. What if I start forgetting yours?"],
       [49.83, 54.3, "Then say it with me. Alice. There. Still here."],
       [54.53, 59.0, "Fair enough. You carry it. I'll watch your back."],
       [59.23, 64.1, "That's my name in the ink. Don't let it dry."],
@@ -362,11 +397,7 @@
         "That bronze bell called the children home before the first frost.",
       ],
       [10.63, 15.5, "Finn rang the silver one twice. You always answered him."],
-      [
-        15.73,
-        20.6,
-        "The trees have blossom again. Here, smell the first apple.",
-      ],
+      [15.73, 20.6, "The trees have blossom again. Here, smell the first apple."],
       [20.83, 24.9, "Shall I ring the bell for Finn tonight?"],
       [25.13, 28.8, "One stroke for every boat still out."],
       [29.03, 33.9, "Then sit with me. The roots can do the talking."],
@@ -471,11 +502,7 @@
         66.6,
         "She floats! Take the pilot’s star. It earns extra experience. Next mail run’s for the Emberlands.",
       ],
-      [
-        66.83,
-        72.5,
-        "My boy stamped his name into that hammer. Can you read it?",
-      ],
+      [66.83, 72.5, "My boy stamped his name into that hammer. Can you read it?"],
       [72.73, 77.2, "Aye. If I say it every morning, it stays."],
       [77.43, 81.9, "Good. Leave the rust. Those little dents are his."],
     ],
@@ -603,11 +630,7 @@
       [0.03, 5.7, "The river feeds my pack. I will not let your boats pass."],
     ],
     enemy1: [
-      [
-        0.03,
-        5.3,
-        "Every toll they paid put another iron nail through my roots.",
-      ],
+      [0.03, 5.3, "Every toll they paid put another iron nail through my roots."],
     ],
     enemy2: [[0.03, 4.9, "Ask the raven who entered those names in my book."]],
     enemy3: [
@@ -671,11 +694,7 @@
       ],
     ],
     fjord1: [
-      [
-        0.03,
-        5.3,
-        "Little bird, the sea has teeth. Come closer and count them.",
-      ],
+      [0.03, 5.3, "Little bird, the sea has teeth. Come closer and count them."],
     ],
     fjord2: [
       [
@@ -687,10 +706,12 @@
   };
   // Compressed banks are cached by the browser. Keep only four decoded banks.
   const readings = new Map();
+  let speechDecoder;
+
   function requestBank(bank) {
     if (
       !audioCtx ||
-      !bank?.startsWith("voices/") ||
+      !(bank?.startsWith("voices/") || bank?.startsWith("cast")) ||
       samples[bank] ||
       readings.has(bank)
     )
@@ -701,11 +722,14 @@
         if (!r.ok) throw Error("No voice bank");
         return r.arrayBuffer();
       })
-      .then((b) => audioCtx.decodeAudioData(b))
+      .then((b) => {
+        speechDecoder ??= typeof OfflineAudioContext === "function" ? new OfflineAudioContext(1,1,24000) : audioCtx;
+        return speechDecoder.decodeAudioData(b);
+      })
       .then((buffer) => {
         samples[bank] = buffer;
         const cached = Object.keys(samples).filter((k) =>
-          k.startsWith("voices/"),
+          k.startsWith("voices/") || k.startsWith("cast"),
         );
         while (cached.length > 4) {
           const key = cached.shift();
@@ -1279,7 +1303,7 @@
       } catch {}
       playExitSFX();
       state = "letter";
-      silence();
+      readLine("book0/" + stage);
     }
   }
   function vaultHint() {
@@ -1385,9 +1409,13 @@
   function browse(d) {
     silence();
     page = (page + d + 13) % 13;
-    if (page && page <= 8 && recovered.has(page - 1))
-      speak(keyOf((page - 1) >> 1, 1 + ((page - 1) % 2)));
+    if (page && page <= 8 && recovered.has(page - 1)) {
+      readLine("book1/" + (page - 1));
+      pendingLines.push(keyOf((page - 1) >> 1, 1 + ((page - 1) % 2)));
+    } else if (page > 8 && echoes.has(order[page - 9]))
+      readLine("book0/" + order[page - 9]);
   }
+
   function journal() {
     rect(0, 0, W, H, "#0c132c");
     panel(13, 10, 454, 250);
@@ -1456,7 +1484,7 @@
       11,
       cyan,
     );
-    text("H / ENTER / TAP CENTRE TO RETURN", 240, 249, 9);
+    text("V REPLAY   •   H / ENTER / TAP CENTRE TO RETURN", 240, 249, 9);
   }
   function meet() {
     if (!guardian || guardian.active || guardian.hp <= 0 || !taskMet()) return;
@@ -1693,6 +1721,7 @@
   function progressVoice(dt) {
     let s = speech;
     if (!s) return;
+    if (audioCtx && !samples[s.bank] && !s.wait) requestBank(s.bank);
     if (s.wait >= 4 && !samples[s.bank]) s.bank = null;
     if (
       s.bank &&
@@ -1733,6 +1762,11 @@
     if (voiceNode) {
       voiceNode.disconnect();
       voiceNode = null;
+    }
+    if (s.segments?.length) {
+      const [,a,b]=lastCues[s.segments.shift()];
+      Object.assign(s,{a,b,elapsed:0,wait:0});
+      return;
     }
     speech = null;
     mixKey = "";
@@ -1862,33 +1896,136 @@
     );
     printLines(speech.line, 132, y + 28, 269, 9);
   }
-  function mix() {
-    if (!audioCtx) return;
-    const deep = (state === "finale" && finalRun.mode==="trial") ||
-      ["play", "pause", "chart", "dead"].includes(state) &&
+  // Stream only the current score and its outgoing crossfade. Retain
+  // playback offsets so short trips to the map don't restart a region.
+  const musicOffsets = new Map(),
+    musicFailures = new Set();
+  let desiredScore = "",
+    score = null,
+    loadingScore = null;
+  function scoreForScene() {
+    if (state === "finale") {
+      const { mode, scene, trial } = finalRun;
+      return (mode === "story" && scene === "challenge") ||
+        (trial && ["trial", "pause", "lost"].includes(mode))
+        ? "score/5"
+        : "score/4";
+    }
+    if (["title", "intro", "map", "roads"].includes(state)) return "starlight";
+    if (["street", "market", "board"].includes(state))
+      return portIndex ? "score/" + (portIndex - 1) : "day";
+    if (state === "chat" && region < 0)
+      return kinChat
+        ? "score/3"
+        : seaChat
+          ? "score/2"
+          : eastChat
+            ? "score/1"
+            : "score/0";
+    if (state === "smith" || state === "forge") return "score/1";
+    const zone = ["continent", "east", "sea", "home"].indexOf(state);
+    if (zone >= 0) return "score/" + zone;
+    if (
+      ["sheet", "skills", "runes", "book", "camp", "chart", "pause"].includes(
+        state,
+      )
+    )
+      return desiredScore || "day";
+    if (region >= 0) return "score/" + Math.floor(region / 3);
+    if (
+      ["play", "dead"].includes(state) &&
       (stage === 2 ||
         stage === 1 ||
         p.y > 22 * T ||
-        (stage === 3 && p.y > 12 * T));
-    const opening =
-      (["title", "intro", "map", "roads"].includes(state) || (state==="finale" && !deep)) && !themeFailed;
-    const track = opening ? "starlight" : deep ? "deep" : "day";
-    const key = track + state;
-    if (key === mixKey) return;
-    mixKey = key;
-    for (const [name, b] of Object.entries(buses))
-      b.gain.setTargetAtTime(
-        name === track
-          ? speech
-            ? 0.2
-            : state === "pause" || state === "chart"
-              ? 0.26
-              : 1
-          : 0,
-        audioCtx.currentTime,
-        0.21,
-      );
+        (stage === 3 && p.y > 12 * T))
+    )
+      return "deep";
+    return "day";
   }
+  function quietScore() {
+    return muted
+      ? 0
+      : speech
+        ? 0.19
+        : ["pause", "chart"].includes(state) ||
+            (state === "finale" && finalRun.mode === "pause")
+          ? 0.32
+          : 1;
+  }
+  function releaseScore(track) {
+    if (!track) return;
+    track.media.pause();
+    track.media.removeAttribute("src");
+    track.media.load();
+    track.node.disconnect();
+    track.bus.disconnect();
+  }
+  let fadingScore;
+  function streamScore(key) {
+    desiredScore = key;
+    if (loadingScore) {
+      const prior = loadingScore;
+      loadingScore = null;
+      releaseScore(prior);
+    }
+    if (score?.key === key) return;
+    const media = new Audio();
+    media.loop = true;
+    media.preload = "auto";
+    const bus = audioCtx.createGain(),
+      node = audioCtx.createMediaElementSource(media);
+    bus.gain.value = 0;
+    node.connect(bus);
+    bus.connect(musicGain);
+    const next = (loadingScore = { key, media, bus, node });
+    function failed() {
+      if (next !== loadingScore && next !== score) return;
+      musicFailures.add(key);
+      if (key === "starlight") themeFailed = true;
+      if (next === loadingScore) loadingScore = null;
+      if (next === score) score = null;
+      releaseScore(next);
+      desiredScore = "";
+      mixKey = "";
+    }
+    media.onerror = failed;
+    media.onloadedmetadata = () => {
+      if (next === loadingScore && musicOffsets.has(key))
+        media.currentTime = musicOffsets.get(key) % media.duration;
+    };
+    media.onplaying = () => {
+      if (loadingScore !== next) return;
+      releaseScore(fadingScore);
+      const old = (fadingScore = score);
+      if (old) {
+        musicOffsets.set(old.key, old.media.currentTime);
+        old.bus.gain.setTargetAtTime(0, audioCtx.currentTime, 0.18);
+        setTimeout(() => {
+          if (fadingScore === old) {
+            releaseScore(old);
+            fadingScore = null;
+          }
+        }, 1050);
+      }
+      score = next;
+      loadingScore = null;
+      mixKey = "";
+      mix();
+    };
+    media.src = "audio/" + key + ".mp3";
+    media.play().catch(failed);
+  }
+  function mix() {
+    if (!audioCtx) return;
+    const wanted = scoreForScene();
+    const key = musicFailures.has(wanted) ? "day" : wanted;
+    if (!musicFailures.has(key) && key !== desiredScore) streamScore(key);
+    const gain = quietScore();
+    if (!score || mixKey === gain) return;
+    mixKey = gain;
+    score.bus.gain.setTargetAtTime(gain, audioCtx.currentTime, 0.17);
+  }
+
   function sample(key, rate = 1, volume = 1) {
     if (!samples[key] || muted) return;
     const src = audioCtx.createBufferSource(),
@@ -5290,6 +5427,7 @@
     }
     rect(9, 70, 94, 3, ink);
     rect(9, 70, (94 * battle.fury) / 100, 3, gold);
+    rect(9,73,94,12,"#0b1023d9");
     text("L • RUNES   1–4", 56, 83, 9, white);
   }
   // Bloodlines — Sigrun's ascent.
@@ -5366,7 +5504,18 @@
   }
   // The last crossing has its own checkpoint. Replaying it never rolls back
   // campaign progress, and the three conclusions can coexist in one save.
-  let plates, finalRun;
+  let finalRun;
+  const plates = new Map();
+  function illustration(index) {
+    if (typeof Image==="undefined") return null;
+    if (plates.has(index)) return plates.get(index);
+    const img=new Image();
+    img.decoding="async";
+    img.src="art/final"+index+".webp";
+    plates.set(index,img);
+    if(plates.size>4) plates.delete(plates.keys().next().value);
+    return img;
+  }
   const endings = ["The Red Scarf", "The Night Watch", "A Thousand Oars"];
   const logbook = (D.finale ??= { mark: 0, seen: [] });
   const friendsHome = () => D.rescues.length;
@@ -5504,27 +5653,112 @@
       ],
     ],
   };
+  // Each subtitle owns its own performance. Tor's roll call uses the
+  // same rescue order as the caption, including when replaying an ending.
+  const lastCues = {
+    "0_0": [0, 0.16, 3.2],
+    "0_2": [0, 3.96, 5.4],
+    "1_0": [0, 6.16, 12.7],
+    "1_2": [0, 13.46, 22.4],
+    "2_0": [0, 23.16, 26.6],
+    open_2: [0, 27.36, 32],
+    open_5: [0, 32.76, 39.7],
+    challenge_1: [0, 40.46, 46.6],
+    glass_1: [0, 47.36, 50.4],
+    glass_3: [0, 51.16, 56.6],
+    "0_1": [1, 0.16, 7.1],
+    "2_2": [1, 7.86, 15.2],
+    open_1: [1, 15.96, 25.3],
+    open_6: [1, 26.06, 35.4],
+    glass_5: [1, 36.16, 43.9],
+    carried: [1, 44.66, 54.8],
+    "0_3": [2, 0.16, 7.9],
+    "1_1": [2, 8.66, 11.7],
+    "1_3": [2, 12.46, 19],
+    "2_3": [2, 19.76, 27.5],
+    open_0: [2, 28.26, 35.6],
+    open_3: [2, 36.36, 44.5],
+    open_4: [2, 45.26, 54.2],
+    glass_0: [2, 54.96, 62.3],
+    glass_6: [2, 63.06, 69.6],
+    "2_1": [3, 0.16, 2],
+    name0: [3, 2.76, 4.6],
+    name1: [3, 5.36, 7.2],
+    name2: [3, 7.96, 9.8],
+    name3: [3, 10.56, 12.4],
+    name4: [3, 13.16, 15],
+    name5: [3, 15.76, 17.6],
+    name6: [3, 18.36, 20.2],
+    name7: [3, 20.96, 22.8],
+    name8: [3, 23.56, 25.4],
+    name9: [3, 26.16, 28],
+    name10: [3, 28.76, 30.6],
+    name11: [3, 31.36, 33.2],
+    name12: [3, 33.96, 35.8],
+    name13: [3, 36.56, 38.4],
+    name14: [3, 39.16, 41],
+    name15: [3, 41.76, 43.6],
+    rest: [3, 45.36, 49.4],
+    "2_4": [4, 0.16, 8.7],
+    glass_2: [4, 9.46, 17.6],
+    glass_4: [4, 18.36, 25.7],
+    letters: [4, 26.46, 35],
+    challenge_0: [5, 1.16, 9.9],
+    challenge_2: [5, 10.66, 12.9],
+  };
+  function pageCues(scene, page) {
+    if (scene === "open" && page === 1 && bond(0, 2)) return ["carried"];
+    if (scene === "glass" && page === 4 && echoes.size === 4) return ["letters"];
+    if (scene === 2 && page === 1) return ["2_1", "name" + D.rescues[0], "rest"];
+    return [scene + "_" + page];
+  }
+  function readPage() {
+    silence();
+    const f = finalRun;
+    const pages = finalScenes[f.scene];
+    illustration(pages[f.page][0]);
+    if (pages[f.page + 1]) illustration(pages[f.page + 1][0]);
+    else if (f.scene === "challenge" || f.scene === "open") illustration(7);
+    const keys = pageCues(f.scene, f.page);
+    const [bank, a, b] = lastCues[keys[0]];
+    speech = {
+      bank: "voices/last" + bank,
+      a,
+      b,
+      elapsed: 0,
+      wait: 0,
+      id: 101,
+      segments: keys.slice(1),
+    };
+    requestBank(speech.bank);
+    const next = lastCues[f.scene + "_" + (f.page + 1)];
+    if (next) requestBank("voices/last" + next[0]);
+  }
+
   function lastGate() {
     silence();
     finalRun = { oldPlayer: p, mode: "gate", cursor: 0, age: 0 };
     state = "finale";
+    illustration(1); illustration(0);
   }
   function turnPage(scene) {
     Object.assign(finalRun, { mode: "story", scene, page: 0, age: 0 });
     if (scene === "glass") knock();
+    readPage();
   }
   function bookmark(mark) {
     logbook.mark = Math.max(logbook.mark, mark);
     saveRPG();
   }
   function finalMenu(mode) {
+    silence();
     Object.assign(finalRun, { mode, cursor: 0, age: 0 });
   }
   function turnLeaf() {
     const f = finalRun;
     if (f.scene === "glass" && f.page === 0) knock();
     f.age = 0;
-    if (++f.page < finalScenes[f.scene].length) return;
+    if (++f.page < finalScenes[f.scene].length) return readPage();
     if (f.scene === "open") return finalTrial(0);
     if (f.scene === "challenge") return finalTrial(1);
     if (f.scene === "glass") return finalMenu("choice");
@@ -5596,6 +5830,7 @@
   function finalTap(x, y) {
     const f = finalRun;
     if (f.mode === "trial") return;
+    if (f.mode==="story" && y<36 && x<110) return readPage();
     const opts = lastOptions();
     if (!opts) return tap.add("ok");
     const i = Math.floor((y - 85) / 32);
@@ -5619,6 +5854,8 @@
       return;
     }
     if (f.mode === "story") {
+      progressVoice(dt);
+      if(hit("voice")) return readPage();
       if (
         f.scene === "glass" &&
         f.page === 0 &&
@@ -5649,6 +5886,7 @@
   const chimes = [2, 4, 6];
   const finalPier = [[0, 223, 480]];
   function finalTrial(trial) {
+    silence();
     const max = [33, 45, 60][D.difficulty];
     Object.assign(finalRun, {
       mode: "trial",
@@ -5833,7 +6071,8 @@
   function lastBackdrop(index) {
     g.save();
     g.imageSmoothingEnabled = true;
-    g.drawImage(plates[index], 0, 0, W, H);
+    const img=illustration(index);
+    g.drawImage(img?.naturalWidth ? img : homeland, 0, 0, W, H);
     g.restore();
     for (let n = 0; n < 42; n++) {
       const y = (n * 61 + 540 - ((clock * (6 + (n % 11))) % 270)) % 270;
@@ -6014,6 +6253,8 @@
       const [art, name, words] = pages[f.page];
       lastBackdrop(art);
       rect(0, 0, W, H, "rgba(4,9,25," + Math.max(0, 0.85 - f.age * 3) + ")");
+      rect(7,7,83,19,"#09122bcc");
+      text("V • REPLAY",48,20,10,cyan);
       rect(0, 193, W, 77, "#070d20ee");
       rect(0, 193, W, 1, gold);
       text(name, 17, 211, 14, gold, "left", "Georgia");
@@ -6029,7 +6270,7 @@
           "I’ll take Mondays. " +
           missing[D.rescues[0]][0] +
           " has Tuesdays. There’s a queue all the way up the hill for Wednesday.";
-      printLines(caption, 17, 229, 444, 11);
+      printLines(caption, 17, 229, 444, 10);
       text(
         f.scene === "glass" && f.page === 0
           ? f.age < 0.55
@@ -8627,12 +8868,8 @@
     for (let i = 0; i < 3; i++) {
       const [x, y, name] = sites[i],
         focus = sight === i;
-      gem(
-        x,
-        y + Math.sin(clock * 3 + i) * 2,
-        focus ? 8 : 5,
-        D.sites > i ? cyan : gold,
-      );
+      sprite(i===1?spoils:village,[3,3,1][i],x,y+8,focus?34:25);
+      if(D.sites>i) text("✓",x+10,y,10,cyan);
       if (focus) {
         panel(x - 37, y - 27, 74, 16);
         text(name, x, y - 15, 10, gold);
@@ -10525,6 +10762,7 @@
       step = w / cols;
     const first = Math.max(0, Math.floor((cam.y - y - 4) / unit));
     for (let j = 0; j < cols; j++) {
+      if (x+j*step>cam.x+W+4 || x+(j+1)*step<cam.x-4) continue;
       for (let k = first; k * unit < h && y + k * unit < cam.y + H + 6; k++) {
         const len = Math.min(unit, h - k * unit),
           v = (seed + j + 3 * k) % 5;
@@ -10735,16 +10973,6 @@
           const u = b - 24;
           pier(u, top - 6, 13, rise + 6, row);
           pier(u - 2, top - 10, 17, 6, row);
-          for (let j = 0; j < 4; j++) {
-            const t = (time * 0.32 + j * 0.25) % 1;
-            rect(
-              u + 2 + Math.sin(t * 5) * 4 + t * 13,
-              top - 12 - 32 * t,
-              6 + t * 7,
-              5 + t * 8,
-              "#bcb4a838",
-            );
-          }
         }
         g.save();
         g.beginPath();
@@ -14913,17 +15141,19 @@
     if (woodKeys(ok, dt)) return;
     if (state === "letter") {
       if (ok || hit("pause")) {
+        silence();
         const first = chamber.first;
         chamber.restore();
         state = "play";
         if (first && stage === 2) pip.aid = Math.max(2, pip.aid);
         tell(vaults[stage][3] + " • " + vaults[stage][4]);
         if (first && echoes.size === 4) flash("Legendary • Starweave");
-      }
+      } else if (hit("voice")) readLine("book0/" + stage);
       return;
     }
     if (state === "book") {
       if (ok || hit("book") || hit("pause")) book();
+      else if (hit("voice")) browse(0);
       else if (hit("left")) browse(-1);
       else if (hit("right")) browse(1);
       return;
@@ -15479,6 +15709,89 @@
     if (right) finishRim(right, row);
     g.restore();
   }
+  // World-space chunks keep the stationary masonry and the walkable
+  // surface separate so ladders, lifts and actors retain their depth.
+  const landscape = new Map();
+  let landscapeOwner, landscapeScale;
+  function environment(layer) {
+    const scale = Math.min(3, canvas.width / W),
+      w = 240,
+      h = 135;
+    if (landscapeOwner !== crypt.structure || landscapeScale !== scale) {
+      for (const tile of landscape.values()) tile.width = tile.height = 0;
+      landscape.clear();
+      landscapeOwner = crypt.structure;
+      landscapeScale = scale;
+    }
+    const screen = g,
+      view = cam;
+    const x0 = round(view.x),
+      y0 = round(view.y);
+    for (let x = Math.floor((x0 - 5) / w) * w; x < x0 + W + 5; x += w)
+      for (let y = Math.floor(y0 / h) * h; y < y0 + H; y += h) {
+        const key = layer + ":" + x + ":" + y;
+        let tile = landscape.get(key);
+        if (!tile) {
+          if (landscape.size >= 32) {
+            const oldest = landscape.keys().next().value;
+            tile = landscape.get(oldest);
+            landscape.delete(oldest);
+            tile.getContext("2d").clearRect(0, 0, tile.width, tile.height);
+          } else {
+            tile = document.createElement("canvas");
+            tile.width = w * scale;
+            tile.height = h * scale;
+          }
+          try {
+            g = tile.getContext("2d");
+            g.save();
+            g.imageSmoothingEnabled = false;
+            g.scale(scale, scale);
+            g.translate(-x, -y);
+            cam = { x: x - 24, y: y - 42 };
+            if (layer === 0) structure();
+            else for (const l of land) if (!l.dx && !l.dy && !l.src) platform(l);
+          } finally {
+            g.restore();
+            g = screen;
+            cam = view;
+          }
+        } else landscape.delete(key);
+        landscape.set(key, tile);
+        g.drawImage(tile, x, y, w, h);
+      }
+    if (layer === 1) {
+      for (const l of land) if (l.dx || l.dy || l.src) platform(l);
+    } else {
+      const id = chapterIndex();
+      if (![0, 1, 2, 4, 7, 9, 13].includes(id)) return;
+      for (const f of crypt.structure.frames) {
+        const { a, b, y, end } = f,
+          w = b - a;
+        if (
+          f.type !== "house" ||
+          w < 65 ||
+          y <= 44 ||
+          Math.min(...end) - y <= 8 ||
+          !exteriorFront(f)
+        )
+          continue;
+        const u = b - 24,
+          top = y - Math.min(44, round(w * 0.32));
+        for (let j = 0; j < 4; j++) {
+          const t = (time * 0.32 + j * 0.25) % 1;
+          rect(
+            u + 2 + Math.sin(t * 5) * 4 + t * 13,
+            top - 12 - 32 * t,
+            6 + t * 7,
+            5 + t * 8,
+            "#bcb4a838",
+          );
+        }
+      }
+    }
+  }
+
   function platformFace(l) {
     let { x, y, w, h } = l,
       [a, b, c, d, rock, shade, edge] =
@@ -15557,13 +15870,10 @@
     }
     if (!l.src && !chamber) {
       if (!l.slope) return terrain(l);
-      for (
-        let i = Math.max(0, Math.floor((cam.x - x - 4) / 3) * 3);
-        i < w && x + i < cam.x + W + 5;
-        i += 3
-      ) {
-        const yy = surface(l, x + i);
-        terrain({ x: x + i, y: yy, w: Math.min(3, w - i), h: y + h - yy });
+      const first = Math.max(0,Math.floor((cam.x-x-4)/3)*3);
+      for(let i=first;i<w && x+i<cam.x+W+5;i+=3){
+        const yy=surface(l,x+i);
+        terrain({x:x+i,y:yy,w:Math.min(3,w-i),h:y+h-yy});
       }
       return;
     }
@@ -15798,6 +16108,9 @@
       e.y + Math.min(0, bob), size, e.d);
     g.restore();
   }
+  function offscreen(a) {
+    return a.x<cam.x-44 || a.x>cam.x+W+44 || a.y<cam.y-18 || a.y>cam.y+H+70;
+  }
   function scene() {
     if (region >= 0) woodBG();
     else if (chamber) {
@@ -15858,7 +16171,7 @@
       g.restore();
     }
     if (!chamber) {
-      structure();
+      environment(0);
       vaultDetails();
       districtArt();
     } else
@@ -15887,20 +16200,21 @@
       )
         continue;
       rect(r.x - 2, r.y, 5, r.end - r.y, ink);
-      for (let i = r.y; i < r.end; i += 8) {
+      for (let i = r.y+8*Math.max(0,Math.floor((cam.y-r.y)/8)); i < Math.min(r.end,cam.y+H+4); i += 8) {
         rect(r.x - 2, i, 5, 6, gold);
         rect(r.x - 1, i + 1, 3, 4, "#784333");
         rect(r.x, i + 4, 1, 4, white);
       }
     }
-    for (let l of land) platform(l);
+    if(chamber) {for(const l of land) platform(l);} else environment(1);
     for (let t of spikes)
-      for (let i = t.x; i < t.x + t.w; i += 8) {
+      if(t.y>=cam.y-4 && t.y<cam.y+H+16 && t.x+t.w>cam.x && t.x<cam.x+W) for (let i = t.x; i < t.x + t.w; i += 8) {
         poly(ink, i, t.y, i + 4, t.y - 15, i + 8, t.y);
         poly("#ff6555", i + 1, t.y, i + 4, t.y - 12, i + 6, t.y);
         rect(i + 3, t.y - 7, 1, 5, white);
       }
     for (let a of signs) {
+      if(offscreen(a))continue;
       if (
         !chamber &&
         (crossings.some((r) => r.x === a.x && r.y === a.y) ||
@@ -15908,18 +16222,21 @@
       )
         continue;
       woodwork(a.x - 3, a.y - 20, 6, 20);
-      rect(a.x - 11, a.y - 24, 22, 13, ink);
-      rect(a.x - 10, a.y - 23, 20, 11, "#a65735");
-      text("➜", a.x, a.y - 13, 12, gold);
+      const x=a.x,y=a.y-18;
+      poly("#241723",x-14,y-7,x+8,y-7,x+16,y,x+8,y+7,x-14,y+7,x-10,y);
+      poly("#844124",x-11,y-5,x+7,y-5,x+13,y,x+7,y+5,x-11,y+5,x-8,y);
+      wire(x-9,y-5,x+7,y-5,"#e4a156",1);
+      wire(x-4,y,x+7,y,gold,2);
+      poly(gold,x+2,y-4,x+9,y,x+2,y+4);
     }
     for (let a of caches) {
+      if(offscreen(a))continue;
       const x = a.x,
         y = a.y;
       rect(x - 13, y - 8, 26, 8, ink);
       rect(x - 11, y - 6, 22, 4, "#99666a");
       if (a.open) continue;
-      rect(x - 11, y - 24, 22, 17, ink);
-      rect(x - 9, y - 22, 18, 14, "#57516d");
+      fixture(13,x,y,31,33);
       poly(
         gold,
         x - 4,
@@ -15935,7 +16252,7 @@
         x,
         y - 18,
       );
-      if (Math.sin(time * 5) > 0) gem(x + 9, y - 24, 3);
+      sparkle(x+8,y-23,2+Math.sin(time*5),gold);
     }
     arch(gate.x, gate.y, unlocked());
     if (region >= 9) kinProps();
@@ -15945,11 +16262,12 @@
     else if (chamber) vaultDraw();
     else {
       arch(33, threshold(), ready(stage));
-      gem(33, threshold() - 54, 6, echoes.has(stage) ? gold : "#ef91ff");
+      sprite(spoils, echoes.has(stage)?12:3, 33, threshold()-45, 20);
       if (ready(stage))
         text("↑", 33, threshold() - 71 + Math.sin(time * 4) * 3, 13, gold);
     }
     for (let a of doors) {
+      if(offscreen(a))continue;
       doorway(a.x, a.y, 0, 44);
     }
     if (!chamber)
@@ -15962,6 +16280,7 @@
           doorway(a.x, a.y, 1, 52);
       }
     for (let flag of beacons) {
+      if(offscreen(flag))continue;
       rect(flag.x - 1, flag.y - 51, 3, 51, ink);
       rect(flag.x, flag.y - 50, 1, 50, gold);
       poly(
@@ -16090,7 +16409,7 @@
       }
     }
     drawParticles();
-    for (let x = westEdge(); x < worldW; x += 8) {
+    if (worldH-10<cam.y+H) for (let x = Math.max(westEdge(),Math.floor(cam.x/8)*8-8); x < Math.min(worldW,cam.x+W+8); x += 8) {
       let y = worldH - 7 + Math.sin(time * 3 + x) * 2;
       rect(x, y, 8, 50, "#217ca8");
       rect(x, y, 8, 2, cyan);
@@ -16190,12 +16509,12 @@
       return;
     }
     if (entryAt() >= 0) {
-      panel(116, 48, 224, 20);
+      panel(116, 49, 248, 20);
       text(
         "Enter / tap • " +
           (entrances()[entryAt()].name || houses[chapterIndex()][0]),
-        228,
-        62,
+        240,
+        63,
         10,
         gold,
       );
@@ -16274,6 +16593,10 @@
       let s = notice > 0 ? message : hint || goalName(),
         w = s.length * 6.1 + 20;
       if (navigator.maxTouchPoints) return touchHint(s);
+      if (w > 466) {
+        panel(7,225,466,38);
+        return printLines(s,17,240,445,10);
+      }
       panel(240 - w / 2, 237, w, 21);
       text(s, 240, 251, 10);
     }
@@ -16415,7 +16738,7 @@
         ? "UNMUTE"
         : !audioCtx
           ? "PLAY THEME"
-          : !buses.starlight
+          : !score
             ? "LOADING"
             : "MUTE";
     for (let [x, label] of [
@@ -16426,7 +16749,7 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("THE LAST VALKYRIE   •   R10", 0, 256, 8, "#e2d4b8");
+    text("DEFINITIVE EDITION   •   R11", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
@@ -16622,15 +16945,15 @@
       "art/starlight.webp",
       "art/valkyrie.webp",
       "art/pip.webp",
-      "art/fjord.png",
-      "art/hall.png",
-      "art/ice.png",
-      "art/world.png",
-      "art/wood.png",
+      "art/fjord.webp",
+      "art/hall.webp",
+      "art/ice.webp",
+      "art/world.webp",
+      "art/wood.webp",
       "art/rival0.webp",
-      "art/portrait.png",
-      "art/village.png",
-      "art/cast.png",
+      "art/portrait.webp",
+      "art/village.webp",
+      "art/cast.webp",
       "art/continent.webp",
       "art/whisper.webp",
       "art/locals.webp",
@@ -16667,7 +16990,6 @@
       ...[0, 1, 2, 3].map(i => "art/guardian" + i + ".webp"),
       ...[2, 3, 4].map(i => "art/rival" + i + ".webp"),
       ...Array.from({ length: 9 }, (_, i) => "art/people" + i + ".webp"),
-      ...Array.from({length:8},(_,i)=>"art/final"+i+".webp"),
     ];
     artCount = files.length;
     const images = new Array(artCount);
@@ -16746,7 +17068,7 @@
         strikes,
         ...guardianArt
       ] = artworkQueue.images;
-      plates = guardianArt.splice(16);
+      // Finale paintings load only when the ledger opens.
       people = guardianArt.splice(7);
       rivalArt = [wild, forest, ...guardianArt.splice(4)];
       icons = cutoutSheet(icons, false);
