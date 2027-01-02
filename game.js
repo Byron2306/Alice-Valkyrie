@@ -1704,7 +1704,437 @@
       speak(id);
     }
   }
+  let memories,
+    replyDue = false,
+    prologueDestination = "roads",
+    titleChoice = 0,
+    manualPage = 0,
+    manualFrom = "title";
+  const returningPlayer = () => returning || hasRelic(3);
+  function beginFlight(replay = false) {
+    prologueDestination = replay ? state : "root";
+    prologue();
+  }
+  function turnMemory() {
+    silence();
+    if (act < 3) speak(++act);
+    else replyDue = true;
+  }
+  function chooseTitle(i) {
+    if (i === 0) {
+      if (!returningPlayer()) beginFlight();
+      else {
+        overworld(true);
+        openRoads();
+      }
+    }
+    if (i === 1) cycleMode();
+    if (i === 2) showManual();
+    if (i === 3) beginFlight(true);
+    if (i === 4) {
+      if (audioCtx) {
+        muted = !muted;
+        muted ? audioCtx.suspend() : audioCtx.resume();
+      }
+    }
+  }
+  function titleKeys(ok) {
+    if (hit("pause")) {
+      titleChoice = 0;
+      return;
+    }
+    if (hit("voice")) return beginFlight(true);
+    if (hit("difficulty")) return cycleMode();
+    if (hit("guide")) return showManual();
+    if (hit("down") || hit("up"))
+      titleChoice = (titleChoice + (hit("down") ? 1 : 4)) % 5;
+    if (hit("left") || hit("right")) {
+      if (titleChoice === 1) {
+        if (hit("left")) D.difficulty = (D.difficulty + 1) % 3;
+        cycleMode();
+      } else titleChoice = titleChoice === 4 ? 3 : 4;
+    }
+    if (ok) chooseTitle(titleChoice);
+  }
+  function drawMemory() {
+    const t = stillSky ? 0 : clock,
+      elapsed = speech?.elapsed || 0;
+    const w = memories.width / 2,
+      h = memories.height / 2;
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.drawImage(
+      memories,
+      (act % 2) * w + 4,
+      (act >> 1) * h + 4,
+      w - 8,
+      h - 8,
+      0,
+      0,
+      W,
+      H,
+    );
+    const dusk = g.createLinearGradient(0, 0, 0, H);
+    for (const [v, c] of [
+      [0, "#060c21d9"],
+      [0.19, "#060c2100"],
+      [0.56, "#060c2100"],
+      [0.79, "#060c21ec"],
+      [1, "#060c21"],
+    ])
+      dusk.addColorStop(v, c);
+    rect(0, 0, W, H, dusk);
+    for (let j = 0; j < 42; j++) {
+      const snow = act === 2;
+      const y = (j * 53 + t * (snow ? 27 + (j % 17) : 5 + (j % 7))) % 212;
+      const x = (j * 103 + Math.sin(t + j) * 7 + (snow ? 10 * t : 0)) % W;
+      g.globalAlpha = 0.45 + 0.3 * Math.sin(j + t * 2);
+      rect(x, snow ? y : 212 - y, 1 + (j % 2), 1 + (j % 2), snow ? white : gold);
+    }
+    g.globalAlpha = 1;
+    if (!stillSky)
+      for (const at of [[2.18, 2.56], [1.48], [], [4.08, 4.46]][act]) {
+        const age = elapsed - at;
+        if (age < 0 || age > 0.62) continue;
+        const [x, y] = [[370, 157], [152, 118], [], [139, 168]][act];
+        g.globalAlpha = (0.62 - age) * 0.75;
+        g.strokeStyle = gold;
+        g.lineWidth = 1.3;
+        g.beginPath();
+        g.arc(x, y, 9 + age * 73, 0, Math.PI * 2);
+        g.stroke();
+      }
+    g.globalAlpha = 1;
+    text(
+      [
+        "I    TWO KNOCKS",
+        "II   THE ANSWER",
+        "III  THREE WINTERS AGO",
+        "IV   ROOTFALL ORCHARD",
+      ][act],
+      17,
+      20,
+      10,
+      gold,
+      "left",
+    );
+    text("SKIP  ›", 457, 20, 10, white, "right");
+    for (let i = 0; i < 4; i++)
+      rect(19 + i * 111, 189, 107, 1, i <= act ? gold : "#696779");
+    text("ALICE", 20, 206, 10, gold, "left");
+    printLines(dialogue[act][2], 20, 222, 440, 11);
+    text(
+      replyDue ? "ENTER / TAP    •    KNOCK ONCE" : "ENTER / TAP    ›    NEXT",
+      240,
+      259,
+      10,
+      replyDue ? gold : cyan,
+    );
+    g.restore();
+  }
+
+  const fieldNotes = [
+    [
+      "Wings & steel",
+      "Move",
+      "← →",
+      "◀ ▶",
+      "Follow the oak leaves up the ridge.",
+      "Jump",
+      "Space",
+      "JUMP",
+      "Hold for height. Tap for a short hop.",
+      "Wing leap",
+      "Hold Z",
+      "Hold LEAP",
+      "Keep holding to spring again on landing.",
+      "Sword",
+      "X",
+      "CUT",
+      "Chain three swings. Try ↓ in the air.",
+    ],
+    [
+      "Into the roots",
+      "Throw stars",
+      "C",
+      "STAR",
+      "Hold to fire. Aim up or down as well.",
+      "Climb",
+      "↑ ↓",
+      "▲ ▼",
+      "Stand over the chain, then hold down.",
+      "Drop",
+      "↓ + Space",
+      "▼ + JUMP",
+      "Slip through thin wooden platforms.",
+      "Enter",
+      "Enter",
+      "Tap door",
+      "Visit houses. Use ↑ at paired shortcuts.",
+    ],
+    [
+      "The deep well",
+      "Chart",
+      "Tab",
+      "MAP",
+      "Find the horn on the deep well ledge.",
+      "Heirlooms",
+      "X",
+      "CUT",
+      "Strike cracked stones. Find both for a gift.",
+      "Beacons",
+      "Walk past",
+      "Walk past",
+      "Restore health and mark your return point.",
+      "Thornback",
+      "Space",
+      "JUMP",
+      "Watch his tusks. Jump when they drop.",
+    ],
+  ];
+  function showManual() {
+    manualFrom = state;
+    manualPage = 0;
+    state = "guide";
+  }
+  function drawManual() {
+    g.drawImage(cover, 0, 0, W, H);
+    rect(0, 0, W, H, "#070f28d9");
+    const a = fieldNotes[manualPage];
+    raven(48, 46, 37, 1, "hover");
+    text(
+      "PIP’S FIELD NOTES    /    0" + (manualPage + 1),
+      78,
+      24,
+      10,
+      cyan,
+      "left",
+    );
+    text(a[0], 78, 48, 22, gold, "left", "Georgia");
+    text("CLOSE ×", 451, 27, 10, white, "right");
+    for (let i = 0; i < 4; i++) {
+      let y = 60 + i * 42,
+        k = 1 + 4 * i;
+      rect(26, y, 428, 39, i % 2 ? "#0b142add" : "#192947e6");
+      rect(26, y, 2, 39, gold);
+      text(a[k], 40, y + 15, 11, gold, "left");
+      text(
+        a[k + (navigator.maxTouchPoints ? 2 : 1)],
+        438,
+        y + 15,
+        11,
+        cyan,
+        "right",
+      );
+      text(a[k + 3], 40, y + 31, 10, white, "left");
+    }
+    text("◀  PREV", 63, 249, 11, cyan);
+    text("NEXT  ▶", 416, 249, 11, cyan);
+    text("ENTER / TAP TO RETURN", 240, 249, 9);
+  }
+  function frontMenu(t) {
+    const ready = readyArt === artCount;
+    const focus = ready ? titleChoice : -1;
+    const actions = [
+      returningPlayer() ? "CONTINUE" : "BEGIN JOURNEY",
+      "‹ DIFFICULTY   " + modes[D.difficulty].toUpperCase() + " ›",
+      "PIP’S FIELD NOTES",
+      "V  STORY",
+      muted ? "M  UNMUTE" : !audioCtx ? "M  THEME" : "M  MUTE",
+    ];
+    const percent = Math.floor((100 * readyArt) / artCount);
+    for (let i = 0; i < 5; i++) {
+      const x = i < 3 ? 0 : i === 3 ? -47 : 47,
+        y = [158, 182, 204, 226, 226][i],
+        w = i < 3 ? 92 : 45;
+      const hot = i === focus;
+      if (hot) {
+        g.shadowBlur = 8 + 3 * Math.sin(t * 3);
+        g.shadowColor = "#58cfff";
+      }
+      poly(
+        hot ? "#ffe092" : "#99734a",
+        x - w,
+        y,
+        x - w + 8,
+        y - 10,
+        x + w - 8,
+        y - 10,
+        x + w,
+        y,
+        x + w - 8,
+        y + 10,
+        x - w + 8,
+        y + 10,
+      );
+      g.shadowBlur = 0;
+      const enamel = g.createLinearGradient(0, y - 9, 0, y + 9);
+      enamel.addColorStop(0, hot ? "#286391" : "#152849");
+      enamel.addColorStop(1, "#070e25");
+      poly(
+        enamel,
+        x - w + 2,
+        y,
+        x - w + 9,
+        y - 9,
+        x + w - 9,
+        y - 9,
+        x + w - 2,
+        y,
+        x + w - 9,
+        y + 9,
+        x - w + 9,
+        y + 9,
+      );
+      if (!i && !ready) rect(-80, 164, (160 * percent) / 100, 2, cyan);
+      text(
+        !i && !ready ? "LOADING  " + percent + "%" : actions[i],
+        x,
+        y + 4,
+        i ? 10 : 12,
+        hot ? gold : white,
+      );
+    }
+    text(
+      ready ? "↑ ↓ SELECT    ENTER / TAP" : "THE FIRST FLIGHT",
+      0,
+      249,
+      9,
+      cyan,
+    );
+    text("THE FIRST FLIGHT   •   R11A", 0, 264, 8, white);
+  }
+  // Lessons are driven by the actual move or location, never a countdown.
+  const mastered = new Set();
+  function orchard() {
+    return stage === 3 && region < 0 && !chamber && !inside;
+  }
+  function learning() {
+    return orchard() && !hasRelic(3);
+  }
+  function observeFlight() {
+    if (!learning()) return;
+    if (p.vault) mastered.add("leap");
+
+    if (p.cut) mastered.add("cut");
+    if (p.bolt) mastered.add("star");
+    if (!p.ground && p.u < 0 && held("jump")) mastered.add("jump");
+    if (p.x > 114) mastered.add("walk");
+  }
+  function flightHint() {
+    const touch = navigator.maxTouchPoints;
+    const key = (a, b) => (touch ? b : a);
+    if (
+      region < 0 &&
+      stage === 0 &&
+      !cleared &&
+      hasRelic(3) &&
+      time < 8 &&
+      p.y <= 18 * T
+    )
+      return (
+        key("Space twice", "JUMP twice") + " • Echo Feather gives a second jump"
+      );
+    if (!learning()) return "";
+    if (claim || drop) return rootGoal();
+    if (guardian.active)
+      return guardian.cast
+        ? "Leave the marked ground!"
+        : "Tusks down? Jump over Thornback.";
+    if (taskMet())
+      return p.y > 12 * T
+        ? "Deep well • ↑ at the east door for daylight"
+        : "Thornback guards the eastern arch →";
+    if (p.rope) return "← → to leave the chain";
+    if (!mastered.has("walk") && p.x < 114)
+      return "← →   Follow the oak leaves uphill";
+    if (ropes.some((r) => abs(r.x - p.x) < 38 && abs(r.y - p.y) < 10))
+      return "Centre on the chain • hold ↓";
+    const danger = foes.some(
+      (e) => e.hp > 0 && abs(p.x - e.x) < 138 && abs(p.y - e.y) < 42,
+    );
+    if (danger && !mastered.has("cut"))
+      return key("X", "CUT") + " • tap again for a combo";
+    if (danger && !mastered.has("star"))
+      return key("Hold C", "Hold STAR") + " • throw stars from safety";
+    if (p.y <= 12 * T) {
+      if (p.x < 266 && !mastered.has("jump"))
+        return key("Space", "JUMP") + " • hold to jump higher";
+      if (p.x > 370 && p.x < 530)
+        return "First chain • stand above it and hold ↓";
+    }
+    if (p.y > 12 * T && p.y < 22 * T) {
+      if (p.x < 7 * T)
+        return key("Hold Z", "Hold LEAP") + " • reach the sealed note";
+      if (p.x < 27 * T) return "← Sealed note    Deep well →";
+    }
+    if (p.y > 22 * T && p.y < 33 * T && !mastered.has("map"))
+      return key("Tab", "MAP") + " • locate the horn and return doors";
+    if (p.y > 53 * T)
+      return p.x > 26 * T
+        ? "← Horn on the high ledge"
+        : key("Hold Z", "Hold LEAP") + " • spring up to the horn";
+    if (p.y > 33 * T && p.y < 53 * T && p.ground && !mastered.has("leap"))
+      return key("Hold Z", "Hold LEAP") + " • bounce across gaps";
+    return "";
+  }
+  function rootGoal() {
+    if (claim) return "Step through the eastern arch";
+    if (drop) return "Collect the Echo Feather at the arch";
+    if (guardian.active) return "Defeat Thornback";
+    if (!taskMet()) return "Find Finn’s horn in the deep well";
+    return p.y > 12 * T
+      ? "Deep well • take the east door to daylight"
+      : "Face Thornback at the eastern arch";
+  }
+  function retryBeacon() {
+    silence();
+    Object.assign(p, spawn, {
+      hp: maxHP(),
+      u: 0,
+      v: 0,
+      ground: null,
+      rope: null,
+      inv: 2,
+      dive: false,
+      vault: false,
+      drop: 0,
+      buffer: 0,
+      cut: 0,
+      queue: 0,
+      recoil: 0,
+    });
+    shots = [];
+    fx = [];
+    shake = freeze = 0;
+    if (guardian.active && guardian.hp > 0) {
+      foes = foes.filter((e) => e !== guardian);
+      Object.assign(guardian, {
+        active: false,
+        hp: guardian.max,
+        x: 42 * T,
+        y: 10 * T,
+        rank: 1,
+        cast: null,
+        wind: 0,
+        rush: 0,
+        special: 0,
+        cd: 1.1,
+      });
+    }
+    cam.x = clamp(p.x - 215, westEdge(), worldW - W);
+    cam.y = clamp(p.y - 166, 0, worldH - H);
+    pip.x = p.x;
+    pip.y = p.y - 42;
+    state = "play";
+    tell("Beacon • " + rootGoal());
+  }
+  function hasBeacon() {
+    return learning() && beacons.some((b) => b.lit);
+  }
+
   function prologue() {
+    replyDue = false;
     silence();
     state = "intro";
     act = 0;
@@ -1712,12 +2142,25 @@
   }
   function finishIntro() {
     silence();
-    overworld(true);
-    openRoads();
+    const dest = prologueDestination;
+    prologueDestination = "roads";
+    replyDue = false;
+    if (dest === "title" || dest === "map") {
+      state = dest;
+      return;
+    }
+    if (dest === "root") {
+      level(3);
+      tell("Rootfall Hollow • Find Finn’s horn below");
+    } else {
+      overworld(true);
+      openRoads();
+    }
     try {
       localStorage.setItem("alice-knocks", "heard");
     } catch {}
   }
+
   function progressVoice(dt) {
     let s = speech;
     if (!s) return;
@@ -1771,8 +2214,7 @@
     speech = null;
     mixKey = "";
     if (state === "intro") {
-      if (++act > 3) finishIntro();
-      else speak(act);
+      turnMemory();
     } else if (state === "encounter" || state === "lastWords") advanceScene();
     else if (s.id === 13 && state === "farewell") response = true;
     else if (s.id === 14 && state === "farewell") {
@@ -1820,59 +2262,25 @@
     text(row, x, y, size, white, "left");
   }
   function storyScene() {
-    const ending = state === "farewell",
-      id = ending ? (answered || speech?.id === 14 ? 14 : 13) : act;
-    const background = ending || id === 2 ? sky : wood;
-    g.drawImage(background, -16 + Math.sin(clock * 0.3) * 10, -20, 535, 318);
-    rect(0, 0, W, H, ending ? "#1912376a" : "#0b103775");
-    if (ending) {
-      const x = answered ? 342 + Math.sin(clock) * 7 : 342;
-      sprite(village, 0, x, 149 + Math.sin(clock * 2) * 2, 95);
-      for (let j = 0; j < 22; j++)
-        gem(x - 50 + j * 5, 145 - ((clock * 18 + j * 31) % 105), 2, cyan);
-    } else {
-      sprite(hero, 0, 308, 152 + Math.sin(clock * 3), 63);
-      g.save();
-      g.translate(354, 134);
-      g.rotate(0.18);
-      for (let [r, c] of [
-        [19, ink],
-        [17, gold],
-        [15, "#742c42"],
-        [6, ink],
-        [4, gold],
-      ]) {
-        g.beginPath();
-        g.arc(0, 0, r, 0, 7);
-        g.fillStyle = c;
-        g.fill();
-      }
-      g.restore();
-    }
+    const id = answered || speech?.id === 14 ? 14 : 13;
+    g.drawImage(sky, -16 + Math.sin(clock * 0.3) * 10, -20, 535, 318);
+    rect(0, 0, W, H, "#1912376a");
+    const x = answered ? 342 + Math.sin(clock) * 7 : 342;
+    sprite(village, 0, x, 149 + Math.sin(clock * 2) * 2, 95);
+    for (let j = 0; j < 22; j++)
+      gem(x - 50 + j * 5, 145 - ((clock * 18 + j * 31) % 105), 2, cyan);
     panel(13, 14, 203, 24);
-    text(
-      ending ? "FJORDS • THE LAST FERRY" : "PROLOGUE • TWO KNOCKS",
-      114,
-      30,
-      11,
-      gold,
-    );
-    if (!ending) {
-      panel(399, 14, 68, 22);
-      text("SKIP ▶", 433, 29, 10);
-    }
+    text("FJORDS • THE LAST FERRY", 114, 30, 11, gold);
     panel(13, 155, 454, 101);
     face(19, 161, 89, id);
     text("ALICE", 119, 177, 13, gold, "left");
     printLines(dialogue[id][2], 119, 196, 329, 11);
     text(
-      ending
-        ? response
-          ? "ENTER / TAP • KNOCK ONCE"
-          : answered
-            ? "ENTER / TAP • RETURN"
-            : ""
-        : "ENTER / TAP • NEXT    ESC • SKIP",
+      response
+        ? "ENTER / TAP • KNOCK ONCE"
+        : answered
+          ? "ENTER / TAP • RETURN"
+          : "",
       454,
       244,
       9,
@@ -1880,6 +2288,7 @@
       "right",
     );
   }
+
   function voiceCaption() {
     if (!speech) return;
     const y = p.y - cam.y < 133 ? 167 : 54;
@@ -1904,6 +2313,7 @@
     score = null,
     loadingScore = null;
   function scoreForScene() {
+    if(state==="guide")return desiredScore||"starlight";
     if (state === "finale") {
       const { mode, scene, trial } = finalRun;
       return (mode === "story" && scene === "challenge") ||
@@ -2122,6 +2532,7 @@
     held = (k) => down.has(k),
     hit = (k) => tap.has(k);
   const binding = {
+    F1: "guide",
     KeyU: "passage",
     KeyY: "difficulty",
     KeyO: "roads",
@@ -2165,7 +2576,7 @@
     KeyM: "sound",
   };
   function press(k) {
-    const firstListen = !audioCtx && state === "title" && k === "sound";
+    const firstListen = !audioCtx && state === "title" && (k === "sound" || (k==="ok"&&titleChoice===4));
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext))
       initAudio();
     if (firstListen) {
@@ -2248,12 +2659,43 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
-    if (state === "roads" && line.done >= 3 && y >= 32 && y <= 51 && x >= 147 && x <= 333) return homelandMap();
-    if (state === "finale") return finalTap(x,y);
-    if (state==="home" && line.done>=3 && x>=133 && x<=347 && y>=166 && y<=191) return lastGate();
+    if (
+      state === "roads" &&
+      line.done >= 3 &&
+      y >= 32 &&
+      y <= 51 &&
+      x >= 147 &&
+      x <= 333
+    )
+      return homelandMap();
+    if (state === "finale") return finalTap(x, y);
+    if (
+      state === "home" &&
+      line.done >= 3 &&
+      x >= 133 &&
+      x <= 347 &&
+      y >= 166 &&
+      y <= 191
+    )
+      return lastGate();
+    if (state === "guide") {
+      tap.add(y > 216 && x < 135 ? "left" : y > 216 && x > 345 ? "right" : "ok");
+      return;
+    }
+    if (state === "pause" && !inside && y > 207 && y < 252) {
+      tap.add("guide");
+      return;
+    }
     if (state === "title") {
-      const option = y >= 205 && y <= 236 && x < 222;
-      const key = option ? (x < 121 ? "voice" : "sound") : "ok";
+      if (x < 222 && y >= 146 && y <= 238)
+        titleChoice = y < 171 ? 0 : y < 193 ? 1 : y < 215 ? 2 : x < 121 ? 3 : 4;
+      else titleChoice = 0;
+      const key =
+        titleChoice === 4
+          ? "sound"
+          : titleChoice === 1 && x < 121
+            ? "left"
+            : "ok";
       press(key);
       down.delete(key);
       return;
@@ -2310,11 +2752,11 @@
       return;
     }
     if (state === "intro" && x > 390 && y < 45) {
-      finishIntro();
+      tap.add("pause");
       return;
     }
     if (state === "map" && x < 155 && y < 32) {
-      prologue();
+      beginFlight(true);
       return;
     }
     if (state === "map") {
@@ -2331,6 +2773,7 @@
       down.delete("ok");
     }
   };
+
   const names = [
     "Sunspire Landing",
     "The Hanging Forge",
@@ -5091,6 +5534,7 @@
   }
   function goalName() {
     if (region >= 9) return kinGoal();
+    if (orchard()) return rootGoal();
     if (region < 0) return ancient[stage][0];
     return [
       "Open any sluice",
@@ -13049,7 +13493,7 @@
       floor(36, 10, 4);
       well(41.5, 10, 17);
       floor(43, 10, 3);
-      sign(4, 10, "Follow the gold • ↓ climb down • Tab map");
+      sign(4, 10, "Oak trail • ↓ climb down • Tab map");
       trail(5, 10, 2);
       for (let i = 0; i < 5; i++) item(7.5 + i, 9.8 - i * 0.4);
       mob(0, 15, 8, 13, 17);
@@ -13084,7 +13528,7 @@
       item(39.5, 14);
       for (const l of land)
         if (l.one && [19.5, 41.5].includes(l.x / T + 1.5)) l.catwalk = true;
-      sign(22, 17, "West • lost letter    East • deep shaft");
+      sign(22, 17, "West • sealed note    East • deep shaft");
       floor(0, 25, 13);
       well(14.5, 25, 33);
       floor(16, 25, 21);
@@ -14091,7 +14535,7 @@
         playCollectSFX();
         if (a.k === "rune") {
           p.runes++;
-          if (stage === 3 && p.runes === 1) {
+          if (orchard() && questItem(a)) {
             sweep(950, 1430, 0.24, 0.17);
             setTimeout(() => sweep(1210, 860, 0.22, 0.12), 260);
             once(6);
@@ -14099,7 +14543,7 @@
           }
           if (stage === 0 && a.y > 22 * T) once(8);
           if (stage === 1 && a.y > 22 * T) once(11);
-          if (questItem(a)) tell("Trail open • seek the guardian");
+          if (questItem(a)) tell(orchard()?"Horn sounded • east door ↑ to daylight":"Trail open • seek the guardian");
           else {
             earn(14, 12);
             spirit(30);
@@ -15055,8 +15499,7 @@
           questItem(a) ? 5 : 2,
           questItem(a) ? cyan : gold,
         );
-    for (let a of doors)
-      rect(a.x * scale - 2, a.y * scale - 6, 4, 6, "#dc85ff");
+    for (let a of doors) rect(a.x * scale - 2, a.y * scale - 6, 4, 6, "#dc85ff");
     for (let a of beacons)
       rect(a.x * scale, a.y * scale - 6, 3, 6, a.lit ? cyan : "#ff504c");
     for (const a of entrances())
@@ -15073,6 +15516,11 @@
       return;
     }
     if (dense) {
+      const row = [10, ...contours[0]].reduce(
+        (best, y, i, ys) =>
+          abs(p.y - y * T) < abs(p.y - ys[best] * T) ? i : best,
+        0,
+      );
       for (let [i, label] of [
         "Pine ridge",
         "Bell gallery",
@@ -15083,7 +15531,12 @@
       ].entries()) {
         let yy = 24 + [10, ...contours[0]][i] * T * scale;
         rect(238, yy - 3, 8, 1, "#797392");
-        text(label, 251, yy, 11, white, "left");
+        text(label, 251, yy, 11, row === i ? gold : white, "left");
+        if (i === row) text("◀ YOU", 346, yy, 9, gold, "left");
+        if (i === 5 && !taskMet()) sprite(spoils, 4, 423, yy + 4, 24);
+        if (i === 5 && taskMet() && p.y > 12 * T)
+          text("↑ DOOR", 431, yy, 9, cyan);
+        if (i === 0 && taskMet()) text("ARCH", 431, yy, 9, cyan);
       }
     }
     if (!dense) {
@@ -15115,6 +15568,7 @@
     text("◆ Exit", 390, 245, 10, gold);
     text("TAB / TAP TO RETURN", 240, 262, 9);
   }
+
   function unlocked() {
     if (chamber) return chamber.solved;
     return taskMet() && claim;
@@ -15127,7 +15581,14 @@
       muted ? audioCtx.suspend() : audioCtx.resume();
     }
     let ok = hit("ok") || hit("jump") || hit("sword");
-    if (state === "finale") return finalTick(dt,ok);
+    if (state === "guide") {
+      if (ok || hit("pause") || hit("guide")) state = manualFrom;
+      else if (hit("left") || hit("right"))
+        manualPage = (manualPage + (hit("right") ? 1 : 2)) % 3;
+      return;
+    }
+    if (state === "pause" && !inside && hit("guide")) return showManual();
+    if (state === "finale") return finalTick(dt, ok);
     if (inside) {
       if (state === "pause") {
         if (hit("pause") || ok) state = "play";
@@ -15135,8 +15596,10 @@
       }
       return houseTick(dt);
     }
-    const prior = state;
+    const prior = state,
+      priorAct = act;
     progressVoice(dt);
+    if (prior === "intro" && priorAct !== act && !hit("pause")) return;
     if (prior !== state) return;
     if (woodKeys(ok, dt)) return;
     if (state === "letter") {
@@ -15168,11 +15631,10 @@
     }
     if (state === "intro") {
       if (hit("pause")) finishIntro();
-      else if (ok) {
-        silence();
-        if (++act > 3) finishIntro();
-        else speak(act);
-      }
+      else if (ok && replyDue) {
+        knock();
+        finishIntro();
+      } else if (ok) turnMemory();
       return;
     }
     if (state === "farewell") {
@@ -15186,21 +15648,10 @@
       }
       return;
     }
-    if (state === "title") {
-      let seen = false;
-      try {
-        seen = localStorage.getItem("alice-knocks") === "heard";
-      } catch {}
-      if (hit("voice") || (ok && !seen)) prologue();
-      else if (ok) {
-        overworld(true);
-        openRoads();
-      }
-      return;
-    }
+    if (state === "title") return titleKeys(ok);
     if (state === "map") {
       if (hit("voice")) {
-        prologue();
+        beginFlight(true);
         return;
       }
       travel(dt, ok);
@@ -15211,12 +15662,13 @@
       return;
     }
     if (state === "play" && hit("chart")) {
+      if (learning()) mastered.add("map");
       state = "chart";
       return;
     }
     if (state === "dead" || state === "win") {
       if (ok) {
-        if (state === "dead") level(stage, region);
+        if (state === "dead") hasBeacon() ? retryBeacon() : level(stage, region);
         else {
           overworld();
           talk();
@@ -15287,6 +15739,7 @@
     }
     bloodTick(dt);
     move(dt);
+    observeFlight();
     combat(dt);
     if (state !== "play") return;
     pipUpdate(dt);
@@ -15369,6 +15822,7 @@
       } catch {}
     }
   }
+
   // Draw large screens directly from the source atlases at 3x or 4x.
   // Keep small devices at the original backing resolution.
   function fitArt() {
@@ -16415,7 +16869,7 @@
       rect(x, y, 8, 2, cyan);
     }
     g.restore();
-    bloodHUD();
+    if(!learning()||p.y>20*T||battle.cool.some(v=>v>0))bloodHUD();
     panel(7, 7, 97, 20);
     if (maxHP() > 6) {
       heart(20, 17, true);
@@ -16508,7 +16962,7 @@
       );
       return;
     }
-    if (entryAt() >= 0) {
+    if (entryAt() >= 0 && (!speech || p.y-cam.y<133)) {
       panel(116, 49, 248, 20);
       text(
         "Enter / tap • " +
@@ -16583,6 +17037,8 @@
       hint =
         districts[chapterIndex()][0] +
         (seaLevel() ? " • dive through" : " • ↑ ↓ express route");
+    if (atDoor()<0 && !caches.some(a=>!a.open&&abs(a.x-p.x)<55&&abs(a.y-p.y)<35) && !passage())
+      hint=flightHint()||hint;
     if (hint && navigator.maxTouchPoints)
       hint = hint
         .replace("Space • jump    X • cut", "JUMP    CUT")
@@ -16707,56 +17163,20 @@
       sparkle(86 * d, 134, 2.5, gold);
     }
     gem(0, 134, 4, cyan);
-    const glow = 0.5 + 0.5 * Math.cos(t * 2);
-    g.shadowBlur = 7 + glow * 8;
-    g.shadowColor = "#40caff";
-    poly("#ffe493", -91, 171, -81, 158, 81, 158, 91, 171, 81, 184, -81, 184);
-    g.shadowBlur = 0;
-    const enamel = g.createLinearGradient(0, 159, 0, 183);
-    enamel.addColorStop(0, "#205382");
-    enamel.addColorStop(0.5, "#122b55");
-    enamel.addColorStop(1, "#090f2b");
-    poly(enamel, -89, 171, -80, 159, 80, 159, 89, 171, 80, 183, -80, 183);
-    for (let d of [-1, 1]) gem(d * 76, 171, 4, cyan);
-    text(
-      returning ? "CONTINUE" : "BEGIN JOURNEY",
-      0,
-      175,
-      12,
-      white,
-      "center",
-      "Georgia, serif",
-    );
-    const prompt =
-      readyArt === artCount
-        ? "ENTER  /  TAP"
-        : "LOADING  " + Math.floor((readyArt * 100) / artCount) + "%";
-    text(prompt, 0, 198, 8, "#ddefff");
-    const music = themeFailed
-      ? "NO AUDIO"
-      : muted
-        ? "UNMUTE"
-        : !audioCtx
-          ? "PLAY THEME"
-          : !score
-            ? "LOADING"
-            : "MUTE";
-    for (let [x, label] of [
-      [-49, "V   STORY"],
-      [49, "M   " + music],
-    ]) {
-      rect(x - 45, 210, 90, 19, "#040e27e3");
-      rect(x - 45, 210, 90, 1, "#537b9b");
-      text(label, x, 223, 9, cyan);
-    }
-    text("DEFINITIVE EDITION   •   R11", 0, 256, 8, "#e2d4b8");
+    frontMenu(t);
     g.restore();
   }
 
   function draw() {
     document
       .querySelector("nav")
-      .classList.toggle("active", state === "play" || state === "pause" || (state === "finale" && finalRun.mode==="trial"));
+      .classList.toggle(
+        "active",
+        state === "play" ||
+          state === "pause" ||
+          (state === "finale" && finalRun.mode === "trial"),
+      );
+    if (state === "guide") return drawManual();
     if (state === "finale") return drawFinale();
     if (inside) {
       houseView();
@@ -16831,7 +17251,8 @@
       cinematic();
       return;
     }
-    if (state === "intro" || state === "farewell") {
+    if (state === "intro") return drawMemory();
+    if (state === "farewell") {
       storyScene();
       return;
     }
@@ -16854,7 +17275,7 @@
     scene();
     if (state === "play") {
       voiceCaption();
-      if (clock < toastEnd) {
+      if (clock < toastEnd && !speech) {
         panel(105, 206, 270, 21);
         text(toast, 240, 220, 10, gold);
       }
@@ -16892,7 +17313,9 @@
       pause
         ? "X • combo    ↓ X • dive    C • aim & fire"
         : dead
-          ? "Hold Z to bounce on foes."
+          ? hasBeacon()
+            ? "Beacon lit • keep your finds"
+            : "Hold Z to bounce on foes."
           : gifts[stage] + " • " + power[stage],
       240,
       136,
@@ -16917,14 +17340,21 @@
       pause
         ? "ENTER / TAP TO RESUME"
         : dead
-          ? "ENTER / TAP TO RETRY"
+          ? hasBeacon()
+            ? "ENTER / TAP FOR BEACON"
+            : "ENTER / TAP TO RETRY"
           : "ENTER / TAP FOR MAP",
       240,
       184,
       12,
       cyan,
     );
+    if (pause) {
+      panel(128, 213, 224, 26);
+      text("F1 / TAP • PIP’S FIELD NOTES", 240, 230, 10, gold);
+    }
   }
+
   let last = 0,
     acc = 0;
   function loop(now) {
@@ -16943,6 +17373,7 @@
   function artQueue() {
     const files = [
       "art/starlight.webp",
+      "art/knocks.webp",
       "art/valkyrie.webp",
       "art/pip.webp",
       "art/fjord.webp",
@@ -17022,6 +17453,7 @@
     .then(() => {
       [
         cover,
+        memories,
         hero,
         pipArt,
         sky,
