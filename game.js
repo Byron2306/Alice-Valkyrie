@@ -1817,7 +1817,7 @@
     }
     panel(13, 14, 203, 24);
     text(
-      ending ? "EPILOGUE • THE LAST FERRY" : "PROLOGUE • TWO KNOCKS",
+      ending ? "FJORDS • THE LAST FERRY" : "PROLOGUE • TWO KNOCKS",
       114,
       30,
       11,
@@ -1864,14 +1864,14 @@
   }
   function mix() {
     if (!audioCtx) return;
-    const deep =
+    const deep = (state === "finale" && finalRun.mode==="trial") ||
       ["play", "pause", "chart", "dead"].includes(state) &&
       (stage === 2 ||
         stage === 1 ||
         p.y > 22 * T ||
         (stage === 3 && p.y > 12 * T));
     const opening =
-      ["title", "intro", "map", "roads"].includes(state) && !themeFailed;
+      (["title", "intro", "map", "roads"].includes(state) || (state==="finale" && !deep)) && !themeFailed;
     const track = opening ? "starlight" : deep ? "deep" : "day";
     const key = track + state;
     if (key === mixKey) return;
@@ -2051,6 +2051,7 @@
     if (e.code === "KeyR") down.delete("sigil");
   };
   function blurGame() {
+    if (state==="finale" && finalRun.mode==="trial") finalMenu("pause");
     if (state === "play") state = "pause";
     tap.clear();
     down.clear();
@@ -2110,6 +2111,9 @@
     let r = canvas.getBoundingClientRect(),
       x = ((e.clientX - r.left) * W) / r.width,
       y = ((e.clientY - r.top) * H) / r.height;
+    if (state === "roads" && line.done >= 3 && y >= 32 && y <= 51 && x >= 147 && x <= 333) return homelandMap();
+    if (state === "finale") return finalTap(x,y);
+    if (state==="home" && line.done>=3 && x>=133 && x<=347 && y>=166 && y<=191) return lastGate();
     if (state === "title") {
       const option = y >= 205 && y <= 236 && x < 222;
       const key = option ? (x < 121 ? "voice" : "sound") : "ok";
@@ -2660,6 +2664,7 @@
     const d =
       Number(hit("right") || hit("down")) - Number(hit("left") || hit("up"));
     if (state === "roads") {
+      if (hit("home")) { homelandMap(); return true; }
       if (hit("difficulty")) cycleMode();
       if (hit("camp")) {
         campKeysFromRoad();
@@ -2816,6 +2821,10 @@
       if (townRank(i)) gem(x - 42, y + 9, 3, townRank(i) === 2 ? gold : cyan);
     });
     worldHeader("The Five Shores", "ESC • MAP");
+    if (line.done >= 3) {
+      panel(147, 32, 186, 19);
+      text("J • THE LAST VALKYRIE", 240, 45, 10, gold);
+    }
     panel(7, 32, 106, 19);
     text("Y • " + modes[D.difficulty], 60, 45, 10, gold);
     panel(145, 3, 82, 22);
@@ -5355,7 +5364,766 @@
         "Follow the thread",
       );
   }
+  // The last crossing has its own checkpoint. Replaying it never rolls back
+  // campaign progress, and the three conclusions can coexist in one save.
+  let plates, finalRun;
+  const endings = ["The Red Scarf", "The Night Watch", "A Thousand Oars"];
+  const logbook = (D.finale ??= { mark: 0, seen: [] });
+  const friendsHome = () => D.rescues.length;
+  const hearths = () => D.bonds.filter(Boolean).length;
+  const shareWatch = () => friendsHome() >= 8 && hearths() >= 3;
+  const finalScenes = {
+    open: [
+      [
+        0,
+        "Sigrun",
+        "Hold his wing still. I can stitch a cut. I don’t know how to stitch a word.",
+      ],
+      [
+        0,
+        "Pip",
+        "I stole the ledger to save Finn. Been keeping my foot on the last line ever since. Bit of a job, sleeping.",
+      ],
+      [0, "Alice", "Move your foot, Pip. Let me see what you signed."],
+      [
+        1,
+        "The last article",
+        "One living keeper shall guide the dead. When the keeper leaves, the bearer of this book takes the oar.",
+      ],
+      [
+        1,
+        "Sigrun",
+        "Once, every house kept a lamp on the shore. Then the man in the mask offered to take all our shifts.",
+      ],
+      [
+        1,
+        "Alice",
+        "And now he wants a replacement. Mum, light our lamp. I’m going to wake the neighbours.",
+      ],
+      [
+        1,
+        "Pip",
+        "Three bells in the nave. Ring them as we climb. When that black tide comes in, get your boots off the floor.",
+      ],
+    ],
+    challenge: [
+      [
+        2,
+        "The Scrivener",
+        "I was a boy when I took this oar. My sisters promised to come at first light. Do you see a sunrise here?",
+      ],
+      [2, "Alice", "I see a man who’s had a very long night. Give me the book."],
+      [2, "The Scrivener", "Give me the bird."],
+    ],
+    glass: [
+      [
+        3,
+        "Two knocks",
+        "On the other side of the glass, a boy with a chipped front tooth lifts his hand.",
+      ],
+      [3, "Alice", "One knock back. I’m here, Finn."],
+      [
+        3,
+        "Finn",
+        "You can stop looking under the ice now. I got across. I came back to see who was rowing.",
+      ],
+      [
+        3,
+        "Alice",
+        "I brought your shield home. I kept thinking if I’d been quicker…",
+      ],
+      [
+        3,
+        "Finn",
+        "You were nine. You couldn’t even lift it. Tor told me you dragged it up the beach.",
+      ],
+      [
+        3,
+        "Pip",
+        "I can do the job, Alice. I know every shoal. I just wanted someone to ask me first.",
+      ],
+      [
+        3,
+        "Sigrun",
+        "The mask is broken. The water still needs a light. Whose name shall I write?",
+      ],
+    ],
+    0: [
+      [4, "Alice", "Pip, would you take them across?"],
+      [
+        4,
+        "Pip",
+        "On two conditions. I get the scarf. And nobody calls me Captain unless they mean it.",
+      ],
+      [4, "Alice", "Aye, Captain."],
+      [
+        4,
+        "The first spring",
+        "Every evening Alice leaves a walnut on the sill. Every morning the shell lies neatly split in two.",
+      ],
+    ],
+    1: [
+      [
+        5,
+        "Alice",
+        "Write Alice. Leave the rest of the line blank. I’ll tell you when I’m finished.",
+      ],
+      [5, "Sigrun", "I only just got you back."],
+      [
+        5,
+        "Alice",
+        "Then come down to the jetty at dusk. Bring a second bowl. We’ve got years of suppers to catch up on.",
+      ],
+      [
+        5,
+        "The last Valkyrie",
+        "Some nights the crossing takes a hundred years. On shore the soup is always warm.",
+      ],
+    ],
+    2: [
+      [6, "Alice", "Leave it open. We’ll need more pages."],
+      [
+        6,
+        "Tor",
+        "I’ll take Mondays. There’s a queue all the way up the hill for Tuesday.",
+      ],
+      [
+        6,
+        "Pip",
+        "I have inspected the rota. Whoever put me down for dawn is an enemy of this household.",
+      ],
+      [
+        6,
+        "Sigrun",
+        "The last Valkyrie put down her sword. Then she went door to door, teaching people how to row.",
+      ],
+      [
+        6,
+        "Finn",
+        "From the far bank I could see every lamp. For the first time I could see the way back, too.",
+      ],
+    ],
+  };
+  function lastGate() {
+    silence();
+    finalRun = { oldPlayer: p, mode: "gate", cursor: 0, age: 0 };
+    state = "finale";
+  }
+  function turnPage(scene) {
+    Object.assign(finalRun, { mode: "story", scene, page: 0, age: 0 });
+    if (scene === "glass") knock();
+  }
+  function bookmark(mark) {
+    logbook.mark = Math.max(logbook.mark, mark);
+    saveRPG();
+  }
+  function finalMenu(mode) {
+    Object.assign(finalRun, { mode, cursor: 0, age: 0 });
+  }
+  function turnLeaf() {
+    const f = finalRun;
+    if (f.scene === "glass" && f.page === 0) knock();
+    f.age = 0;
+    if (++f.page < finalScenes[f.scene].length) return;
+    if (f.scene === "open") return finalTrial(0);
+    if (f.scene === "challenge") return finalTrial(1);
+    if (f.scene === "glass") return finalMenu("choice");
+    finalMenu("credits");
+    playExitSFX();
+  }
+  function lastOptions() {
+    const f = finalRun;
+    switch (f.mode) {
+      case "gate":
+        return [
+          [
+            "Begin the crossing",
+            "Resume at the Scrivener",
+            "Return to the last page",
+          ][logbook.mark],
+          logbook.mark ? "Replay from the beginning" : "How to play",
+          "Endings   " + logbook.seen.length + " / 3",
+          "Back to Bloodlines",
+        ];
+      case "archive":
+        return [
+          ...endings.map((s, i) => (logbook.seen.includes(i) ? s : "Unwritten")),
+          "Back",
+        ];
+      case "choice":
+        return [
+          "Ask Pip to take the oar",
+          "Take the watch yourself",
+          shareWatch()
+            ? "Share the watch with the shores"
+            : "Share the watch  •  locked",
+          "Return to the shores",
+        ];
+      case "pause":
+        return ["Resume", "Restart this trial", "Return to Bloodlines"];
+      case "lost":
+        return ["Retry this trial", "Return to Bloodlines"];
+    }
+  }
+  function closeLast() {
+    p = finalRun.oldPlayer;
+    finalRun = null;
+    homelandMap();
+  }
+  function lastSelect(i) {
+    const f = finalRun;
+    if (f.mode === "gate") {
+      if (i === 3) return closeLast();
+      if (i === 2) return finalMenu("archive");
+      if (i === 1 && !logbook.mark) return finalMenu("help");
+      return turnPage(i ? "open" : ["open", "challenge", "glass"][logbook.mark]);
+    }
+    if (f.mode === "archive") {
+      if (i === 3) return finalMenu("gate");
+      if (logbook.seen.includes(i)) turnPage(i);
+      else knock();
+    } else if (f.mode === "choice") {
+      if (i === 3) return closeLast();
+      if (i === 2 && !shareWatch()) return knock();
+      if (!logbook.seen.includes(i)) logbook.seen.push(i);
+      logbook.last = i;
+      bookmark(2);
+      turnPage(i);
+    } else if (f.mode === "pause" && i === 0) f.mode = "trial";
+    else if (i === lastOptions().length - 1) closeLast();
+    else finalTrial(f.trial);
+  }
+  function finalTap(x, y) {
+    const f = finalRun;
+    if (f.mode === "trial") return;
+    const opts = lastOptions();
+    if (!opts) return tap.add("ok");
+    const i = Math.floor((y - 85) / 32);
+    if (x >= 66 && x <= 414 && i >= 0 && i < opts.length) lastSelect(i);
+  }
+  function finalTick(dt, ok) {
+    const f = finalRun;
+    f.age += dt;
+    if (f.mode === "help") {
+      if (ok || hit("pause")) finalMenu("gate");
+      return;
+    }
+    if (f.mode === "trial") {
+      if (hit("pause") || hit("chart")) return finalMenu("pause");
+      return lastFight(dt);
+    }
+    if (hit("pause")) {
+      if (f.mode === "pause") f.mode = "trial";
+      else if (f.mode === "gate") closeLast();
+      else finalMenu("gate");
+      return;
+    }
+    if (f.mode === "story") {
+      if (
+        f.scene === "glass" &&
+        f.page === 0 &&
+        f.age >= 0.33 &&
+        f.age - dt < 0.33
+      )
+        knock();
+      if (ok && !(f.scene === "glass" && f.page === 0 && f.age < 0.55))
+        turnLeaf();
+    } else if (f.mode === "credits") {
+      if (ok) finalMenu("gate");
+    } else {
+      const n = lastOptions().length;
+      if (hit("up") || hit("left")) f.cursor = (f.cursor + n - 1) % n;
+      if (hit("down") || hit("right")) f.cursor = (f.cursor + 1) % n;
+      if (ok) lastSelect(f.cursor);
+    }
+  }
+  const nave = [
+    [0, 426, 480],
+    [114, 365, 121],
+    [277, 307, 154],
+    [152, 247, 102],
+    [39, 188, 98],
+    [194, 132, 102],
+    [336, 77, 114],
+  ];
+  const chimes = [2, 4, 6];
+  const finalPier = [[0, 223, 480]];
+  function finalTrial(trial) {
+    const max = [33, 45, 60][D.difficulty];
+    Object.assign(finalRun, {
+      mode: "trial",
+      trial,
+      age: 0,
+      t: 0,
+      chimes: 0,
+      bolts: [],
+      flash: 0,
+      hp: max,
+      max,
+      round: 0,
+      bx: 394,
+      delay: 1.9,
+      turn: 0,
+      dash: 0,
+      guard: 0,
+      cool: 0,
+      pulse: 0,
+      target: 0,
+      spark: 0,
+      strike: 0,
+      storm: 0,
+    });
+    p = {
+      x: 42,
+      y: trial ? 223 : 426,
+      v: 0,
+      u: 0,
+      ground: true,
+      d: 1,
+      cut: 0,
+      combo: 0,
+      hp: maxHP(),
+      inv: 0,
+    };
+  }
+  function lastHurt() {
+    const f = finalRun;
+    if (p.inv > 0 || f.dash > 0) return;
+    if (f.guard > 0) {
+      p.inv = 0.45;
+      f.pulse = 0;
+      return playCheckpointSFX();
+    }
+    p.inv = [2, 1.4, 1][D.difficulty];
+    playHurtSFX();
+    if (--p.hp <= 0) finalMenu("lost");
+  }
+  function lastFight(dt) {
+    const f = finalRun,
+      floor = f.trial ? finalPier : nave;
+    f.t += dt;
+    for (const k of [
+      "dash",
+      "guard",
+      "cool",
+      "pulse",
+      "flash",
+      "spark",
+      "strike",
+      "storm",
+    ])
+      f[k] = Math.max(0, f[k] - dt);
+    p.inv -= dt;
+    p.cut = Math.max(0, p.cut - dt);
+    const dir = Number(held("right")) - Number(held("left"));
+    if (dir && !f.dash) p.d = dir;
+    if (hit("guard") && !f.cool) {
+      f.guard = learned(0) ? 0.72 : 0.46;
+      f.cool = 1.2;
+    } else if (hit("dash") && !f.cool) {
+      f.dash = 0.18;
+      f.cool = learned(7) ? 0.7 : 1.1;
+    }
+    if ((hit("jump") || hit("up") || hit("vault")) && p.ground) {
+      p.u = -395;
+      playJumpSFX();
+    }
+    p.v = f.dash ? p.d * 470 : dir * (190 + 3 * D.stats[1]);
+    p.x = clamp(p.x + p.v * dt, 12, 468);
+    const prev = p.y;
+    p.u += 885 * dt;
+    p.y += p.u * dt;
+    p.ground = false;
+    for (const [x, y, w] of floor) {
+      if (p.x >= x - 3 && p.x <= x + w + 3 && prev <= y && p.y >= y) {
+        p.y = y;
+        p.u = 0;
+        p.ground = true;
+      }
+    }
+    if (!f.trial) {
+      const [x, y, w] = nave[chimes[f.chimes]];
+      if (abs(p.x - x - w / 2) < 32 && p.y === y) {
+        playNote(420 + 165 * f.chimes, 1.2, "triangle");
+        f.spark = 0.6;
+        if (++f.chimes === 3) {
+          bookmark(1);
+          return turnPage("challenge");
+        }
+      }
+      if (f.t % 5 > 4 && p.y > 389) lastHurt();
+      return;
+    }
+    // The keeper alternates sweeps with targeted columns. Each broken
+    // seal forces a crossing, even if a late-game build overkills it.
+    f.delay -= dt;
+    if (f.delay <= 0.82 && !f.target) {
+      f.target = p.x;
+      playNote(115, 0.36, "triangle");
+    }
+    if (f.delay <= 0) {
+      const sign = Math.sign(f.target - f.bx) || 1;
+      if (f.round && f.turn % 2) {
+        f.storm = 0.32;
+        f.column = f.target;
+      } else {
+        f.bolts.push({ x: f.bx, y: 211, v: sign * (142 + f.round * 29) });
+        if (f.round === 2) f.bolts.push({ x: f.bx, y: 159, v: sign * 155 });
+      }
+      f.turn++;
+      f.target = 0;
+      f.delay = [2.25, 1.88, 1.61][D.difficulty] - f.round * 0.18;
+      sweep(292, 66, 0.35, 0.25);
+    }
+    for (const b of f.bolts) {
+      b.x += b.v * dt;
+      if (abs(b.x - p.x) < 15 && abs(b.y - p.y + 17) < 20) {
+        lastHurt();
+        b.spent = true;
+      }
+    }
+    f.bolts = f.bolts.filter((b) => !b.spent && b.x > 0 && b.x < W);
+    if (f.storm && abs(f.column - p.x) < 25) lastHurt();
+    if (f.mode !== "trial") return;
+    const dx = f.bx - p.x,
+      type = weaponType();
+    const rune = hit("sigil") || hit("restart") || hit("spell0");
+    const cut = held("sword") || hit("sword");
+    if (rune && !f.pulse) {
+      f.pulse = 5;
+      f.spark = 0.42;
+      f.bolts = [];
+      finalHit(3 + D.stats[2] + Number(learned(14)));
+    } else if (!f.strike && (cut || hit("shot") || held("shot"))) {
+      p.d = Math.sign(dx) || p.d;
+      p.combo = (p.combo + 1) % 3;
+      p.cut = cutTime();
+      playAttackSFX();
+      const range = !cut || type === 3;
+      f.strike = range ? 0.55 : type === 2 ? 0.52 : 0.36;
+      if (range || abs(dx) < [60, 83, 65, 480][type]) {
+        if (range) f.spark = 0.16;
+        finalHit(
+          (!cut ? 1 : [3, 3, 5, 2][type]) +
+            Number(D.weapon >= 22) +
+            (p.combo === 2 ? 1 + D.stats[0] : 0),
+        );
+      }
+    }
+  }
+  function finalHit(n) {
+    const f = finalRun;
+    f.flash = 0.15;
+    sample("hit", 0.82, 1);
+    f.hp = Math.max(f.hp - n, (f.max * (2 - f.round)) / 3);
+    if (!f.hp) {
+      bookmark(2);
+      playExitSFX();
+      return turnPage("glass");
+    }
+    if (f.hp === (f.max * (2 - f.round)) / 3) {
+      f.round++;
+      f.bx = W - f.bx;
+      f.bolts = [];
+      f.target = f.storm = f.turn = 0;
+      f.delay = 1.7;
+      playCheckpointSFX();
+    }
+  }
+  function lastBackdrop(index) {
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.drawImage(plates[index], 0, 0, W, H);
+    g.restore();
+    for (let n = 0; n < 42; n++) {
+      const y = (n * 61 + 540 - ((clock * (6 + (n % 11))) % 270)) % 270;
+      const x = (n * 139 + 12 * Math.sin(clock + n) + W) % W;
+      sparkle(x, y, 1.3 + Math.sin(clock * 2 + n), n % 3 ? "#ffdd8cbb" : "#fff9");
+    }
+  }
+  function lastDeck([x, y, w], i) {
+    const sw = materials.width / 4,
+      sh = materials.height / 4;
+    if (i) {
+      for (const u of [x + 13, x + w - 13]) {
+        wire(u, -20, u, y, ink, 4);
+        wire(u, -20, u, y, "#ae8962", 1);
+        for (let v = y - 8; v > 0; v -= 18) rect(u - 2, v, 5, 2, gold);
+      }
+    }
+    g.save();
+    g.beginPath();
+    g.moveTo(x - 3, y);
+    g.lineTo(x + w + 3, y);
+    g.lineTo(x + w - 10, y + 14);
+    g.lineTo(x + 10, y + 14);
+    g.closePath();
+    g.clip();
+    g.drawImage(materials, 3 * sw, 2 * sh, sw, sh * 0.32, x - 4, y, w + 8, 14);
+    rect(x - 3, y, w + 6, 2, gold);
+    g.restore();
+    if (!i) {
+      for (let u = 0; u < W; u += 80)
+        g.drawImage(materials, sw, 2 * sh, sw, sh * 0.5, u, y + 14, 80, 38);
+    }
+  }
+  function drawNave(f) {
+    const scroll = clamp(p.y - 176, 0, 205);
+    g.save();
+    g.translate(0, -round(scroll));
+    nave.forEach(lastDeck);
+    chimes.forEach((index, i) => {
+      const [x, y, w] = nave[index],
+        u = x + w / 2;
+      g.save();
+      g.translate(u, y - 49);
+      if (i < f.chimes) g.rotate(Math.sin(clock * 6) * 0.24);
+      const color = i === f.chimes ? gold : i < f.chimes ? cyan : "#99868c";
+      wire(0, -7, 0, 8, color, 3);
+      rect(-3, 20, 6, 5, color);
+      poly(ink, -15, 22, -10, 13, -8, 3, 0, -2, 8, 3, 10, 13, 15, 22);
+      poly(color, -12, 20, -8, 14, -6, 4, 0, 1, 6, 4, 8, 14, 12, 20);
+      poly("#874e3e", 2, 3, 5, 6, 7, 15, 0, 15);
+      rect(-5, 6, 2, 8, white);
+      rect(-10, 16, 20, 2, "#572c37");
+      if (i === f.chimes) sparkle(-10, 6, 4 + Math.sin(clock * 6) * 2, white);
+      g.restore();
+    });
+    const tide = f.t % 5;
+    if (tide > 3) {
+      const h = clamp((tide - 3) * 40, 0, 40);
+      rect(0, 429 - h, W, h, "#280f3cea");
+      for (let j = 0; j < W; j += 4)
+        rect(j, 429 - h + Math.sin(j * 0.1 + clock * 10) * 2, 4, 3, "#ff8273");
+    }
+    g.restore();
+    return scroll;
+  }
+  function drawKeeper(f) {
+    lastDeck(finalPier[0], 0);
+    const side = Math.sign((f.target || p.x) - f.bx) || 1;
+    if ((f.target && f.round && f.turn % 2) || f.storm) {
+      const x = f.storm ? f.column : f.target;
+      rect(x - 25, 0, 50, 223, f.storm ? "#f6c689cc" : "#f242503b");
+      for (const d of [-25, 25]) wire(x + d, 0, x + d, 223, "#ff9b7d", 2);
+      if (f.storm) wire(x, 0, x, 223, white, 6);
+    } else if (f.target) {
+      wire(f.bx, 211, f.bx + side * 91, 211, "#ff8953", 2);
+      if (f.round === 2) wire(f.bx, 159, f.bx + side * 91, 159, "#ff8953", 2);
+    }
+    const y = 215 + Math.sin(clock * 3) * 5;
+    citizen(27, f.bx, y, 111, side, f.target ? "shoot" : "idle");
+    if (f.flash) sparkle(f.bx, y - 45, 16, gold);
+    for (const b of f.bolts) {
+      poly(
+        "#431444",
+        b.x - Math.sign(b.v) * 29,
+        b.y,
+        b.x,
+        b.y - 12,
+        b.x + Math.sign(b.v) * 10,
+        b.y,
+        b.x,
+        b.y + 12,
+      );
+      sparkle(b.x, b.y, 11, "#ff7260");
+      sparkle(b.x, b.y, 5, white);
+    }
+    if (f.spark) {
+      wire(p.x, p.y - 19, f.bx, y - 42, cyan, 3);
+      for (let i = 0; i < 15; i++)
+        sparkle(
+          f.bx + Math.sin(i * 11) * f.spark * 109,
+          y - 42 + Math.cos(i * 11) * f.spark * 109,
+          4,
+          gold,
+        );
+    }
+    panel(137, 6, 206, 30);
+    text(
+      ["I • THE SCRIVENER", "II • BLACK RAIN", "III • THE LAST LINE"][f.round],
+      240,
+      19,
+      10,
+      gold,
+    );
+    rect(145, 24, 190, 5, ink);
+    rect(145, 24, (190 * f.hp) / f.max, 5, "#f56761");
+  }
+  function drawLastTrial(f) {
+    lastBackdrop(7);
+    rect(0, 0, W, H, "#040d246e");
+    const scroll = f.trial ? 0 : drawNave(f);
+    if (f.trial) drawKeeper(f);
+    const y = p.y - scroll;
+    if (p.inv <= 0 || Math.floor(clock * 14) % 2)
+      drawFighter(
+        p.cut
+          ? poseAt(strikePhase())
+          : !p.ground
+            ? 2
+            : p.v
+              ? 4 + (Math.floor(clock * 10) % 8)
+              : 0,
+        y,
+      );
+    raven(
+      clamp(p.x - p.d * 32, 15, 465),
+      y - 39,
+      27,
+      p.d,
+      p.v ? "flight" : "hover",
+    );
+    if (f.guard) {
+      g.strokeStyle = cyan;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(p.x, y - 19, 27, 0, Math.PI * 2);
+      g.stroke();
+    }
+    panel(5, 6, 97, 23);
+    text("♥ " + p.hp + " / " + maxHP(), 54, 22, 11, white);
+    if (!f.trial) {
+      panel(140, 6, 200, 23);
+      text(
+        f.t % 5 > 3
+          ? "INK TIDE • CLIMB!"
+          : "RING THE BELLS   " + f.chimes + " / 3",
+        240,
+        22,
+        11,
+        gold,
+      );
+    }
+    text(
+      f.trial
+        ? "X Cut   C Star   Q Guard   E Dash   R Storm " +
+            (Math.ceil(f.pulse) || "✦")
+        : "Move ◀ ▶    Jump SPACE    Land beneath the gold bell",
+      240,
+      259,
+      10,
+      white,
+    );
+  }
+  function drawFinale() {
+    const f = finalRun;
+    if (f.mode === "trial") return drawLastTrial(f);
+    if (f.mode === "story") {
+      const pages = finalScenes[f.scene];
+      const [art, name, words] = pages[f.page];
+      lastBackdrop(art);
+      rect(0, 0, W, H, "rgba(4,9,25," + Math.max(0, 0.85 - f.age * 3) + ")");
+      rect(0, 193, W, 77, "#070d20ee");
+      rect(0, 193, W, 1, gold);
+      text(name, 17, 211, 14, gold, "left", "Georgia");
+      let caption = words;
+      if (f.scene === "open" && f.page === 1 && bond(0, 2))
+        caption =
+          "You carried the book for me. But it still has my claw print at the bottom. I signed before I knew what it meant.";
+      if (f.scene === "glass" && f.page === 4 && echoes.size === 4)
+        caption =
+          "You found all four letters. Did you notice? I left the last one unsigned. I knew you’d recognise the knocks.";
+      if (f.scene === 2 && f.page === 1)
+        caption =
+          "I’ll take Mondays. " +
+          missing[D.rescues[0]][0] +
+          " has Tuesdays. There’s a queue all the way up the hill for Wednesday.";
+      printLines(caption, 17, 229, 444, 11);
+      text(
+        f.scene === "glass" && f.page === 0
+          ? f.age < 0.55
+            ? "Listen…"
+            : "ENTER / TAP • Knock once"
+          : f.page + 1 + " / " + pages.length + "   ENTER / TAP ›",
+        461,
+        210,
+        9,
+        cyan,
+        "right",
+      );
+      return;
+    }
+    if (f.mode === "help") {
+      lastBackdrop(1);
+      panel(30, 34, 420, 200);
+      text("The crossing", 240, 65, 21, gold, "center", "Georgia");
+      [
+        "Arrows move. Space or Z jumps. Land at each bell.",
+        "Above the tide, jump through the hanging bridges.",
+        "X strikes. Hold C to fire stars. Jump the low ink.",
+        "Q blocks. E dashes. Move out of marked columns.",
+        "R clears ink and calls the storm every 5 seconds.",
+        "Your gear, stats and difficulty carry over.",
+      ].forEach((s, i) => text(s, 240, 93 + i * 18, 11));
+      text("ENTER / TAP • Back", 240, 217, 10, cyan);
+      return;
+    }
+    if (f.mode === "credits") {
+      lastBackdrop(4 + f.scene);
+      rect(0, 177, W, 93, "#070d20e8");
+      text("ALICE   •   THE LAST VALKYRIE", 240, 193, 10, cyan);
+      text(endings[f.scene], 240, 216, 21, gold, "center", "Georgia");
+      text(
+        friendsHome() +
+          " rescued   •   " +
+          hearths() +
+          " bonds   •   " +
+          logbook.seen.length +
+          " of 3 endings",
+        240,
+        235,
+        10,
+      );
+      text("ENTER / TAP  •  Return to the ledger", 240, 255, 10, cyan);
+      return;
+    }
+    lastBackdrop(f.mode === "choice" ? 3 : f.mode === "lost" ? 2 : 1);
+    rect(0, 0, W, H, "#04061685");
+    text("A L I C E    /    V A L K Y R I E   S T A R", 240, 24, 9, cyan);
+    text(
+      {
+        gate: "The Last Valkyrie",
+        archive: "Pages of the Ledger",
+        choice: "Who takes the oar?",
+        lost: "The ink closes over you",
+        pause: "The crossing waits",
+      }[f.mode],
+      240,
+      59,
+      24,
+      gold,
+      "center",
+      "Georgia",
+    );
+    lastOptions().forEach((opt, i) => {
+      const y = 85 + 32 * i;
+      panel(66, y, 348, 27);
+      text(
+        (f.cursor === i ? "›  " : "") + opt,
+        240,
+        y + 18,
+        12,
+        f.cursor === i ? gold : white,
+      );
+    });
+    if (f.mode === "choice" || f.mode === "gate")
+      text(
+        "Shared watch   •   " +
+          friendsHome() +
+          "/8 rescued   •   " +
+          hearths() +
+          "/3 bonds",
+        240,
+        231,
+        10,
+        shareWatch() ? cyan : gold,
+      );
+    text("↑ ↓ Select    ENTER / Tap    ESC Back", 240, 256, 10);
+  }
+
   function homeEnter() {
+    if (homeIndex === 3 && line.done >= 3) return lastGate();
     if (homeIndex > line.done)
       return flash("Finish " + towns[8 + homeIndex] + " first");
     const j = homeIndex;
@@ -5432,6 +6200,18 @@
       panel(6 + 158 * i, 5, 151, 21);
       text(s, 81 + 158 * i, 19, 10, white);
     });
+    if (line.done >= 3) {
+      panel(133,166,214,24);
+      text("F • THE LAST VALKYRIE",240,182,12,homeIndex===3?gold:cyan);
+      if (homeIndex===3) {
+        panel(6,196,468,69);
+        raven(43,253,54,1,"hover");
+        text("The Last Valkyrie",81,215,15,gold,"left","Georgia");
+        text("Pip’s name is fading. Cross the sea of ink.",81,233,10,white,"left");
+        text("◀  Palace    ENTER / TAP • Open the ledger",251,254,10,cyan);
+        return;
+      }
+    }
     panel(6, 196, 468, 69);
     citizen([25, 26, 24][homeIndex], 42, 262, 67, 1, "talk");
     text(towns[9 + homeIndex], 79, 214, 14, gold, "left", "Georgia");
@@ -5808,9 +6588,10 @@
     }
     if (state !== "home") return false;
     if (hit("pause") || hit("home")) overworld();
+    else if (hit("ferry") && line.done>=3) lastGate();
     else if (hit("depth")) soundings();
     else if (h || v) {
-      homeIndex = clamp(homeIndex + (h || v), 0, 2);
+      homeIndex = clamp(homeIndex + (h || v), 0, line.done>=3?3:2);
       toastEnd = 0;
     } else if (ok) homeEnter();
     return true;
@@ -14118,6 +14899,7 @@
       muted ? audioCtx.suspend() : audioCtx.resume();
     }
     let ok = hit("ok") || hit("jump") || hit("sword");
+    if (state === "finale") return finalTick(dt,ok);
     if (inside) {
       if (state === "pause") {
         if (hit("pause") || ok) state = "play";
@@ -15644,14 +16426,15 @@
       rect(x - 45, 210, 90, 1, "#537b9b");
       text(label, x, 223, 9, cyan);
     }
-    text("FEATHERS AND FRIENDS   •   R9L", 0, 256, 8, "#e2d4b8");
+    text("THE LAST VALKYRIE   •   R10", 0, 256, 8, "#e2d4b8");
     g.restore();
   }
 
   function draw() {
     document
       .querySelector("nav")
-      .classList.toggle("active", state === "play" || state === "pause");
+      .classList.toggle("active", state === "play" || state === "pause" || (state === "finale" && finalRun.mode==="trial"));
+    if (state === "finale") return drawFinale();
     if (inside) {
       houseView();
       if (state === "pause") text("Paused • P / tap", 240, 133, 14, gold);
@@ -15884,6 +16667,7 @@
       ...[0, 1, 2, 3].map(i => "art/guardian" + i + ".webp"),
       ...[2, 3, 4].map(i => "art/rival" + i + ".webp"),
       ...Array.from({ length: 9 }, (_, i) => "art/people" + i + ".webp"),
+      ...Array.from({length:8},(_,i)=>"art/final"+i+".webp"),
     ];
     artCount = files.length;
     const images = new Array(artCount);
@@ -15962,6 +16746,7 @@
         strikes,
         ...guardianArt
       ] = artworkQueue.images;
+      plates = guardianArt.splice(16);
       people = guardianArt.splice(7);
       rivalArt = [wild, forest, ...guardianArt.splice(4)];
       icons = cutoutSheet(icons, false);
